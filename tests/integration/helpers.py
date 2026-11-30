@@ -7,6 +7,8 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util import Retry
 
+from charm import LANDSCAPE_SNAP, SNAP_DAEMON_NAMES
+
 SKIP_ACTIVE_CHECK = {"opentelemetry-collector"}
 
 
@@ -158,17 +160,22 @@ def wait_for_service(
     check_interval: float = 5.0,
 ) -> None:
     """
-    Poll until a systemd service is active on the given unit.
+    Poll until a deb or snap systemd service is active on the given unit.
 
     Juju reporting active does not guarantee all systemd services have finished
     starting, so this retries until `timeout` seconds have elapsed.
     """
+    systemd_service = service
+    if juju.config("landscape-server").get("landscape_install_source") == "snap":
+        daemon = SNAP_DAEMON_NAMES[service]
+        systemd_service = f"snap.{LANDSCAPE_SNAP}.{daemon}"
+
     deadline = time.monotonic() + timeout
     last_exc: jubilant.TaskError | None = None
     while time.monotonic() < deadline:
         try:
             juju.exec(
-                f"systemctl is-active {service}.service",
+                f"systemctl is-active {systemd_service}.service",
                 unit=unit,
             )
             return

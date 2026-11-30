@@ -16,13 +16,15 @@ import jubilant
 import pytest
 
 from charm import (
-    DEFAULT_OUTBOX_SNAP_CHANNEL,
     DEFAULT_SERVICES,
     LANDSCAPE_OUTBOX_SNAP,
+    LANDSCAPE_SNAP,
     LANDSCAPE_UBUNTU_INSTALLER_ATTACH,
     LEADER_SERVICES,
     METRIC_INSTRUMENTED_SERVICE_PORTS,
+    SNAP_DAEMON_NAMES,
 )
+from helpers import get_landscape_command
 from tests.integration.conftest import USE_HOST_JUJU_MODEL
 from tests.integration.helpers import (
     all_landscape_active,
@@ -50,15 +52,14 @@ def _query_main_db(juju: jubilant.Juju, sql: str) -> str:
     host, port = stores["host"].rsplit(":", 1)
     password, user, dbname = stores["password"], stores["user"], stores["main"]
 
-    ssh_command = (
-        f"PGPASSWORD={shlex.quote(password)} "
-        "psql "
-        f"-h {shlex.quote(host)} "
-        f"-p {shlex.quote(port)} "
-        f"-U {shlex.quote(user)} "
-        f"-d {shlex.quote(dbname)} "
-        f"-tAc {shlex.quote(sql)}"
+    install_source = juju.config("landscape-server").get(
+        "landscape_install_source", "deb"
     )
+    command = get_landscape_command(
+        ["psql", "-h", host, "-p", port, "-U", user, "-d", dbname, "-tAc", sql],
+        install_source,
+    )
+    ssh_command = f"PGPASSWORD={shlex.quote(password)} {shlex.join(command)}"
 
     return juju.exec(ssh_command, unit="landscape-server/leader").stdout
 
@@ -449,6 +450,22 @@ def test_get_service_conf_action(juju: jubilant.Juju, bundle: None):
     )
 
 
+def test_outbox_landscape_conf_connection(juju: jubilant.Juju, bundle: None):
+    """Snap deployments connect outbox to Landscape's configuration slot."""
+    if juju.config("landscape-server").get("landscape_install_source") != "snap":
+        pytest.skip("Landscape Server is not installed from the snap")
+
+    juju.wait(all_landscape_active, timeout=300)
+    for unit in juju.status().apps["landscape-server"].units:
+        connections = juju.exec(
+            f"snap connections {LANDSCAPE_OUTBOX_SNAP}", unit=unit
+        ).stdout
+        assert re.search(
+            r"landscape-outbox:landscape-conf\s+landscape-server:landscape-conf(?:\s|$)",
+            connections,
+        ), f"landscape-conf is not connected on {unit}:\n{connections}"
+
+
 def test_landscape_schema_migrated(juju: jubilant.Juju, bundle: None):
     """
     The Landscape database schema is present after deployment.
@@ -503,7 +520,15 @@ def test_all_services_up(juju: jubilant.Juju):
             wait_for_service(juju, name, LANDSCAPE_UBUNTU_INSTALLER_ATTACH)
 
         if unit_status.leader:
+            snap_services = ""
+            if config.get("landscape_install_source") == "snap":
+                snap_services = juju.exec(
+                    f"snap services {LANDSCAPE_SNAP}", unit=name
+                ).stdout
             for service in LEADER_SERVICES:
+                daemon = SNAP_DAEMON_NAMES[service]
+                if snap_services and f"{LANDSCAPE_SNAP}.{daemon}" not in snap_services:
+                    continue
                 wait_for_service(juju, name, service)
 
 
@@ -798,9 +823,7 @@ def test_outbox_snap_installed(juju: jubilant.Juju):
 
     # Best-effort restore for other tests
     # TODO better context management for config-related tests
-    juju.config(
-        "landscape-server", values={"outbox_snap_channel": DEFAULT_OUTBOX_SNAP_CHANNEL}
-    )
+    juju.config("landscape-server", values={"outbox_snap_channel": channel})
     juju.wait(all_landscape_active, timeout=300)
 
 
