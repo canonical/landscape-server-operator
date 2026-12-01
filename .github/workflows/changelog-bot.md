@@ -34,7 +34,7 @@ runs-on: [self-hosted, noble, amd64]
 runs-on-slim: self-hosted
 
 imports:
-  - canonical/landscape-internal-docs/.github/workflows/shared/changelog-bot-infra.md@d627562cfa37544175061045d201f4304154a62e
+  - canonical/landscape-internal-docs/.github/workflows/shared/changelog-bot-infra.md@8cf8c8c670d8
 
 # The shared component carries the token wiring: the whole safe_outputs job is
 # bound to LANDSCAPE_CHANGELOG_TOKEN, because the default GITHUB_TOKEN cannot
