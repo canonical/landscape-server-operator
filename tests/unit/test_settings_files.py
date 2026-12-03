@@ -290,7 +290,8 @@ class UpdateDefaultSettingsTestCase(TestCase):
 
     def test_setting_does_not_exist(self):
         """
-        Tests that a new line is added when trying to update a setting that does not exist.
+        Tests that a new line is added when trying to update a setting that
+        does not exist.
         """
         infile = StringIO('TEST="no"\n#comment\n')
         outfile = CapturingStringIO()
@@ -308,23 +309,24 @@ class UpdateDefaultSettingsTestCase(TestCase):
         self.assertEqual(outfile.captured, 'TEST="no"\n#comment\nTEST2="yes"\n')
 
     def test_setting_does_exist_and_not_exist(self):
-            """
-            Tests that an existing setting is updated and a new setting is added when both are provided.
-            """
-            infile = StringIO('TEST="no"\n#comment\n')
-            outfile = CapturingStringIO()
-    
-            def return_settings(path, mode):
-                if mode == "r":
-                    return infile
-                else:
-                    return outfile
-    
-            with patch("builtins.open") as mock_open:
-                mock_open.side_effect = return_settings
-                update_default_settings({"TEST": "yes", "TEST2": "yes"})
-    
-            self.assertEqual(outfile.captured, 'TEST="yes"\n#comment\nTEST2="yes"\n')
+        """
+        Tests that an existing setting is updated and a new setting is added
+        when both are provided.
+        """
+        infile = StringIO('TEST="no"\n#comment\n')
+        outfile = CapturingStringIO()
+
+        def return_settings(path, mode):
+            if mode == "r":
+                return infile
+            else:
+                return outfile
+
+        with patch("builtins.open") as mock_open:
+            mock_open.side_effect = return_settings
+            update_default_settings({"TEST": "yes", "TEST2": "yes"})
+
+        self.assertEqual(outfile.captured, 'TEST="yes"\n#comment\nTEST2="yes"\n')
 
 
 class UpdateServiceConfTestCase(TestCase):

@@ -16,7 +16,6 @@ from string import ascii_letters, digits
 import tempfile
 from urllib.error import URLError
 from urllib.request import urlopen
-from xxlimited import new
 
 from charmlibs.systemd import daemon_reload
 
