@@ -1484,13 +1484,52 @@ class LandscapeServerCharm(CharmBase):
                 self._start_snap_services()
             else:
                 check_call([LSCTL, "restart"], env=get_modified_env_vars())
-            check_call(["snap", "restart", LANDSCAPE_OUTBOX_SNAP])
-            self.unit.status = ActiveStatus("Unit is ready")
-            return True
         except (CalledProcessError, snap.SnapError) as e:
             logger.error("Starting services failed: %s", e)
             self.unit.status = BlockedStatus("Failed to start services")
             return False
+
+        try:
+            check_call(["snap", "restart", LANDSCAPE_OUTBOX_SNAP])
+            self.unit.status = ActiveStatus("Unit is ready")
+            return True
+        except (CalledProcessError, snap.SnapError) as e:
+            logger.error("Starting outbox snap failed: %s", e)
+            kind, evidence = self._classify_outbox_failure()                                                                                                                                                                           
+            logger.info("outbox start failure classified %s (%s)", kind, evidence)                                                                                                                                                     
+            if kind == "permanent":                                                                                                                                                                                       
+                self.unit.status = BlockedStatus(f"landscape-outbox failed: {evidence}")
+                return False
+            if kind == "transient":
+                self.unit.status = WaitingStatus(f"Waiting for outbox to start")
+                return False
+            else:
+                self.unit.status = BlockedStatus(f"landscape-outbox failed: {evidence}")
+                return False
+
+    def _classify_outbox_failure(self) -> tuple[str, str]:
+        out = subprocess.run(
+            ["systemctl", "show", f"-pResult", "--value", LANDSCAPE_OUTBOX_SNAP],
+            capture_output=True, text=True, check=False,
+        )
+        result = out.stdout.strip()
+
+        if result == "start-limit-hit":
+            return "transient", "systemd start limit hit"
+        
+        out = subprocess.run(
+            ["systemctl", "show", f"-pActiveState", "--value", LANDSCAPE_OUTBOX_SNAP],
+            capture_output=True, text=True, check=False,
+        )
+        result = out.stdout.strip()
+
+        if result == "active":
+            return "transient", "service active after failed restart"
+        if result in {"oom-kill", "timeout", "resources"}:
+            return "permanent", f"systemd result={result}"
+        
+        return "unknown", f"systemd result={result}"
+ 
 
     def _start_snap_services(self) -> None:
         """Enable the snap daemons appropriate for this unit."""
