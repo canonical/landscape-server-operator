@@ -5,12 +5,11 @@ import subprocess
 from subprocess import CalledProcessError
 from unittest.mock import patch
 
-from ops.model import ActiveStatus, WaitingStatus, BlockedStatus
+from ops.model import ActiveStatus, BlockedStatus, WaitingStatus
 from ops.testing import Harness
 import pytest
 
 from charm import (
-    LANDSCAPE_OUTBOX_SERVICE,
     LANDSCAPE_OUTBOX_SNAP,
     LandscapeServerCharm,
     LSCTL,
@@ -153,11 +152,10 @@ def test_transient_failure_is_retried_and_recovers(charm):
 
 
 def test_attempts_accumulate_while_it_stays_down_and_blocks_eventually(charm):
-    for expected in (1, 2, 3 , 4, 5):
+    for expected in (1, 2, 3, 4, 5):
         result, _, _ = start_services(charm, [False])
         assert result is False
         assert charm._stored.outbox_start_attempts == expected
-
 
     assert "5 attempts" in charm.unit.status.message
     assert isinstance(charm.unit.status, BlockedStatus)

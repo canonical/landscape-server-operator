@@ -1559,7 +1559,8 @@ class LandscapeServerCharm(CharmBase):
         # for blocked units, which would stop the charm ever retrying this.
         if attempts >= OUTBOX_MAX_START_ATTEMPTS:
             self.unit.status = BlockedStatus(
-                f"{LANDSCAPE_OUTBOX_SNAP} failed to start after {attempts} attempts ({evidence})"
+                f"{LANDSCAPE_OUTBOX_SNAP} failed to start after {attempts} "
+                f"attempts ({evidence})"
             )
         else:
             self.unit.status = WaitingStatus(
