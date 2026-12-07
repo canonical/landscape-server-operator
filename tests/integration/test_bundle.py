@@ -450,6 +450,48 @@ def test_get_service_conf_action(juju: jubilant.Juju, bundle: None):
     )
 
 
+@pytest.mark.skipif(
+    USE_HOST_JUJU_MODEL,
+    reason=LIVE_MODEL_SKIP_REASON,
+)
+def test_service_conf_oidc_removed_when_unset(juju: jubilant.Juju, bundle: None):
+    """
+    Resetting the OIDC options removes them from service.conf.
+
+    Regression test for LNDENG-5112: the charm previously returned early when
+    OIDC was unset and left the old settings in place.
+    """
+    juju.wait(all_landscape_active, timeout=300)
+
+    oidc_config = {
+        "oidc_issuer": "https://accounts.google.com",
+        "oidc_client_id": "test-client-id",
+        "oidc_client_secret": "test-client-secret",
+    }
+
+    def settings() -> dict:
+        result = juju.run("landscape-server/leader", "get-service-conf")
+        assert result.status == "completed"
+        config = json.loads(result.results["config"])
+        return {
+            key: value for section in config.values() for key, value in section.items()
+        }
+
+    try:
+        juju.config("landscape-server", values=oidc_config)
+        juju.wait(all_landscape_active, timeout=300)
+
+        assert settings()["oidc_issuer"] == oidc_config["oidc_issuer"]
+
+        juju.config("landscape-server", reset=list(oidc_config))
+        juju.wait(all_landscape_active, timeout=300)
+
+        assert not [key for key in settings() if key.startswith("oidc")]
+    finally:
+        juju.config("landscape-server", reset=list(oidc_config))
+        juju.wait(all_landscape_active, timeout=300)
+
+
 def test_outbox_landscape_conf_connection(juju: jubilant.Juju, bundle: None):
     """Snap deployments connect outbox to Landscape's configuration slot."""
     if juju.config("landscape-server").get("landscape_install_source") != "snap":

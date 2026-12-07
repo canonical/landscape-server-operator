@@ -731,6 +731,144 @@ root-url = https://overridden.example.com
         assert config["api"]["root-url"] == "https://overridden.example.com"
         assert config["package-upload"]["root-url"] == "https://overridden.example.com"
 
+    # actual, expected
+    AUTHENTICATION_WRITE_CASES = [
+        pytest.param(
+            {
+                "oidc_issuer": "https://oidc.example.com",
+                "oidc_client_id": "client-id",
+                "oidc_client_secret": "client-secret",
+                "oidc_logout_url": "https://oidc.example.com/logout",
+            },
+            {
+                "oidc-issuer": "https://oidc.example.com",
+                "oidc-client-id": "client-id",
+                "oidc-client-secret": "client-secret",
+                "oidc-logout-url": "https://oidc.example.com/logout",
+            },
+            id="oidc",
+        ),
+        pytest.param(
+            {
+                "openid_provider_url": "https://openid.example.com",
+                "openid_logout_url": "https://openid.example.com/logout",
+            },
+            {
+                "openid-provider-url": "https://openid.example.com",
+                "openid-logout-url": "https://openid.example.com/logout",
+            },
+            id="openid",
+        ),
+    ]
+
+    # existing, config, expected
+    AUTHENTICATION_CLEAR_CASES = [
+        pytest.param(
+            (
+                "[landscape]\n"
+                "oidc-issuer = https://oidc.example.com\n"
+                "oidc-client-id = client-id\n"
+                "oidc-client-secret = client-secret\n"
+            ),
+            None,
+            {
+                "oidc-issuer": "",
+                "oidc-client-id": "",
+                "oidc-client-secret": "",
+                "oidc-logout-url": "",
+            },
+            id="oidc-reset",
+        ),
+        pytest.param(
+            (
+                "[landscape]\n"
+                "openid-provider-url = https://openid.example.com\n"
+                "openid-logout-url = https://openid.example.com/logout\n"
+            ),
+            None,
+            {
+                "openid-provider-url": "",
+                "openid-logout-url": "",
+            },
+            id="openid-reset",
+        ),
+        pytest.param(
+            (
+                "[landscape]\n"
+                "openid-provider-url = https://openid.example.com\n"
+                "openid-logout-url = https://openid.example.com/logout\n"
+            ),
+            {
+                "oidc_issuer": "https://oidc.example.com",
+                "oidc_client_id": "client-id",
+                "oidc_client_secret": "client-secret",
+            },
+            {
+                "openid-provider-url": "",
+                "openid-logout-url": "",
+            },
+            id="switch-to-oidc",
+        ),
+    ]
+
+    @pytest.mark.parametrize("config, expected", AUTHENTICATION_WRITE_CASES)
+    def test_authentication_config_written(
+        self, capture_service_conf, config, expected
+    ):
+        """
+        Configured OpenID and OIDC options are written to the landscape section.
+        """
+        context = Context(LandscapeServerCharm)
+        context.run(context.on.config_changed(), State(config=config))
+
+        service_conf = capture_service_conf.get_config()
+
+        for key, value in expected.items():
+            assert service_conf["landscape"][key] == value
+
+    @pytest.mark.parametrize("existing, config, expected", AUTHENTICATION_CLEAR_CASES)
+    def test_authentication_config_cleared(
+        self, capture_service_conf, existing, config, expected
+    ):
+        """
+        Unset OpenID and OIDC settings are blanked so the server's service.conf
+        migration removes them. Switching modes clears the previous mode.
+        """
+        capture_service_conf.tempfile.write_text(existing)
+
+        context = Context(LandscapeServerCharm)
+        context.run(context.on.config_changed(), State(config=config or {}))
+
+        service_conf = capture_service_conf.get_config()
+
+        for key, value in expected.items():
+            assert service_conf["landscape"][key] == value
+
+    def test_additional_service_config_overrides_authentication_config(
+        self, capture_service_conf
+    ):
+        """
+        `additional_service_config` takes priority over the OIDC config options.
+        """
+        additional_config = """
+[landscape]
+oidc-issuer = https://overridden.example.com
+"""
+        context = Context(LandscapeServerCharm)
+        state = State(
+            config={
+                "oidc_issuer": "https://oidc.example.com",
+                "oidc_client_id": "client-id",
+                "oidc_client_secret": "client-secret",
+                "additional_service_config": additional_config,
+            }
+        )
+        context.run(context.on.config_changed(), state)
+
+        config = capture_service_conf.get_config()
+
+        assert config["landscape"]["oidc-issuer"] == "https://overridden.example.com"
+
     def test_demo_data_enabled_is_forwarded_to_schema_migration(
         self,
         replicas_network_state,

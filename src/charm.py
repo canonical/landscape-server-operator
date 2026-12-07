@@ -781,6 +781,8 @@ class LandscapeServerCharm(CharmBase):
         service_conf_updates[UBUNTU_INSTALLER_ATTACH_SECTION] = {
             "base_port": str(self.charm_config.ubuntu_installer_attach_base_port)
         }
+        service_conf_updates["landscape"].update(self._openid_service_conf())
+        service_conf_updates["landscape"].update(self._oidc_service_conf())
 
         update_service_conf(service_conf_updates)
 
@@ -797,9 +799,6 @@ class LandscapeServerCharm(CharmBase):
                 self.root_gid,
             )
             self.unit.status = WaitingStatus("Waiting on relations")
-
-        self._configure_openid()
-        self._configure_oidc()
 
         db_kwargs = {}
         demo_data = False
@@ -3031,40 +3030,43 @@ class LandscapeServerCharm(CharmBase):
             except FileNotFoundError:
                 pass
 
-    def _configure_oidc(self) -> None:
-        if not self.charm_config.oidc_issuer:  # not doing OIDC
-            return
+    def _oidc_service_conf(self) -> dict[str, str]:
+        """Return the OIDC settings to write to service.conf.
 
-        self.unit.status = MaintenanceStatus("Configuring OIDC")
-
-        updates = {
-            "landscape": {
+        When OIDC is not configured, empty values are returned so the server's
+        service.conf migration removes any settings left behind by an earlier
+        configuration.
+        """
+        if self.charm_config.oidc_issuer:
+            return {
                 "oidc-issuer": self.charm_config.oidc_issuer,
-                "oidc-client-id": self.charm_config.oidc_client_id,
-                "oidc-client-secret": self.charm_config.oidc_client_secret,
-            },
-        }
-        if self.charm_config.oidc_logout_url:
-            updates["landscape"]["oidc-logout-url"] = self.charm_config.oidc_logout_url
-
-        update_service_conf(updates)
-
-        self.unit.status = WaitingStatus("Waiting on relations")
-
-    def _configure_openid(self) -> None:
-        if not self.charm_config.openid_provider_url:  # not doing OpenID
-            return
-
-        self.unit.status = MaintenanceStatus("Configuring OpenID")
-        update_service_conf(
-            {
-                "landscape": {
-                    "openid-provider-url": self.charm_config.openid_provider_url,
-                    "openid-logout-url": self.charm_config.openid_logout_url,
-                },
+                "oidc-client-id": self.charm_config.oidc_client_id or "",
+                "oidc-client-secret": self.charm_config.oidc_client_secret or "",
+                "oidc-logout-url": self.charm_config.oidc_logout_url or "",
             }
-        )
-        self.unit.status = WaitingStatus("Waiting on relations")
+        return {
+            "oidc-issuer": "",
+            "oidc-client-id": "",
+            "oidc-client-secret": "",
+            "oidc-logout-url": "",
+        }
+
+    def _openid_service_conf(self) -> dict[str, str]:
+        """Return the OpenID settings to write to service.conf.
+
+        When OpenID is not configured, empty values are returned so the
+        server's service.conf migration removes any settings left behind by an
+        earlier configuration.
+        """
+        if self.charm_config.openid_provider_url:
+            return {
+                "openid-provider-url": self.charm_config.openid_provider_url,
+                "openid-logout-url": self.charm_config.openid_logout_url or "",
+            }
+        return {
+            "openid-provider-url": "",
+            "openid-logout-url": "",
+        }
 
     def _check_account_exists(self) -> bool:
         """Checks whether the initial account exists in the database.
