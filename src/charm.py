@@ -1053,6 +1053,8 @@ class LandscapeServerCharm(CharmBase):
                     "Failed to refresh landscape-server snap"
                 )
                 return
+        for relation in self.model.relations.get("website", []):
+            self._update_haproxy_connection(relation)
         self._provide_all_haproxy_route_requirements()
 
     def _landscape_command(self, command: list[str]) -> list[str]:
@@ -2127,7 +2129,7 @@ class LandscapeServerCharm(CharmBase):
         forwarded_proto_https = [("X-Forwarded-Proto", "https")]
         redirect_https = cfg.redirect_https
         # "none" disables HTTPS redirects everywhere; "all" forces them everywhere
-        # including routes that normally allow plain HTTP (ping, repository);
+        # including the ping route that normally allows plain HTTP;
         # "default" uses per-route defaults.
         allow_http_default = redirect_https == "none"
         allow_http_always = redirect_https != "all"
@@ -2214,42 +2216,14 @@ class LandscapeServerCharm(CharmBase):
             hostname=sni,
             additional_hostnames=additional_hostnames,
         )
-        if (
-            self._install_source_is_snap
-            and self._snap_daemon_name("landscape-package-upload") is None
+        # Landscape 26.04 no longer uses the reprepro-based upload and
+        # repository endpoints. Keep the relation endpoints for refresh
+        # compatibility, but withdraw any requirements published by older charms.
+        for relation_name in (
+            "package-upload-haproxy-route",
+            "repository-haproxy-route",
         ):
-            self._clear_route_relation_data("package-upload-haproxy-route")
-        else:
-            self.package_upload_haproxy_route.provide_haproxy_route_requirements(
-                service=f"landscape-package-upload-{model_uuid}",
-                ports=[cfg.package_upload_base_port],
-                paths=["/upload"],
-                protocol="http",
-                **cfg.haproxy_health_checks.package_upload.route_kwargs(),
-                **cfg.haproxy_timeouts.package_upload.route_kwargs(),
-                header_rewrite_expressions=forwarded_proto_https,
-                allow_http=allow_http_default,
-                unit_address=unit_ip,
-                hostname=sni,
-                additional_hostnames=additional_hostnames,
-            )
-        # Repository uses appserver ports and allow_http=True because clients
-        # (e.g. apt) call it over plain HTTP and cannot follow HTTPS redirects.
-        # It has its own route rather than being merged with appserver because
-        # it has different allow_http and deny_paths semantics.
-        self.repository_haproxy_route.provide_haproxy_route_requirements(
-            service=f"landscape-repository-{model_uuid}",
-            ports=appserver_ports,
-            paths=["/repository"],
-            protocol="http",
-            **cfg.haproxy_health_checks.repository.route_kwargs(),
-            **cfg.haproxy_timeouts.repository.route_kwargs(),
-            header_rewrite_expressions=forwarded_proto_https,
-            allow_http=allow_http_always,
-            unit_address=unit_ip,
-            hostname=sni,
-            additional_hostnames=additional_hostnames,
-        )
+            self._clear_route_relation_data(relation_name)
         if self._hostagent_messenger_tls_serving():
             self.hostagent_messenger_haproxy_route.provide_haproxy_route_requirements(
                 service=f"landscape-hostagent-messenger-{model_uuid}",

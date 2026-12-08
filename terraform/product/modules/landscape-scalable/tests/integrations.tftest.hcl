@@ -265,6 +265,11 @@ run "test_haproxy_route_integrations_created" {
   }
 
   assert {
+    condition     = length(juju_integration.landscape_server_repository_haproxy_route_lbaas) == 1
+    error_message = "repository haproxy-route integration should be created for older revisions"
+  }
+
+  assert {
     condition     = length(juju_integration.landscape_server_hostagent_messenger_haproxy_route_lbaas) == 1
     error_message = "hostagent-messenger haproxy-route-tcp integration should be created before HTTPS support"
   }
@@ -287,6 +292,61 @@ run "test_haproxy_route_integrations_created" {
   assert {
     condition     = length(module.haproxy) == 0
     error_message = "Legacy HAProxy module should not be deployed when using haproxy-route"
+  }
+}
+
+run "test_unused_route_integrations_skipped_cross_model_from_rev_711" {
+  command = plan
+
+  variables {
+    landscape_server = {
+      channel  = "26.04/edge"
+      revision = 711
+    }
+    haproxy_route_offer_url = "admin/lbaas.haproxy-route"
+    landscape_debarchive    = null
+    landscape_task_handler  = null
+  }
+
+  assert {
+    condition = (
+      length(juju_integration.landscape_server_package_upload_haproxy_route_lbaas) == 0 &&
+      length(juju_integration.landscape_server_repository_haproxy_route_lbaas) == 0
+    )
+    error_message = "Cross-model package-upload and repository integrations stop at rev 711"
+  }
+
+  assert {
+    condition     = length(juju_integration.landscape_server_api_haproxy_route_lbaas) == 1
+    error_message = "Other cross-model haproxy-route integrations remain at rev 711"
+  }
+}
+
+run "test_unused_route_integrations_skipped_in_model_from_rev_711" {
+  command = plan
+
+  variables {
+    landscape_server = {
+      channel  = "26.04/edge"
+      revision = 711
+    }
+    haproxy                 = {}
+    haproxy_route_offer_url = null
+    landscape_debarchive    = null
+    landscape_task_handler  = null
+  }
+
+  assert {
+    condition = (
+      length(juju_integration.landscape_server_package_upload_haproxy_route_in_model) == 0 &&
+      length(juju_integration.landscape_server_repository_haproxy_route_in_model) == 0
+    )
+    error_message = "In-model package-upload and repository integrations stop at rev 711"
+  }
+
+  assert {
+    condition     = length(juju_integration.landscape_server_api_haproxy_route_in_model) == 1
+    error_message = "Other in-model haproxy-route integrations remain at rev 711"
   }
 }
 

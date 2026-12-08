@@ -71,9 +71,9 @@ options:
       Wildcards are allowed as the leftmost label, for example
       "*.landscape.example.com,landscape-alt.example.com". The hostnames are
       added to the HTTP haproxy-route routes (appserver, pingserver,
-      message-server, API, package upload and repository) and only take
-      effect when `root_url` has a domain name. The gRPC routes are not
-      affected. An invalid entry puts the unit in the blocked status.
+      message-server, and API) and only take effect when `root_url` has a domain name.
+      The gRPC routes are not affected. An invalid entry puts the unit in the blocked
+      status.
   system_email:
     type: string
     default:
@@ -254,9 +254,9 @@ options:
     default: default
     description: |
       Redirect HTTP requests to HTTPS. May be one of {default|all|none}. The 'default'
-      option will redirect all HTTP traffic except for /ping and /repository. If an
-      invalid value is provided, the charm will remain in the maintenance status
-      until a valid value is given.
+      option will redirect all HTTP traffic except for /ping. If an invalid value is
+      provided, the charm will remain in the maintenance status until a valid value
+      is given.
   enable_hostagent_messenger:
     type: boolean
     default: false
