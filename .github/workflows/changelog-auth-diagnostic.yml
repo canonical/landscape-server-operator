@@ -2,6 +2,7 @@ name: Diagnose changelog PAT on self-hosted runner
 
 on:
   workflow_dispatch:
+  pull_request:
 
 permissions:
   contents: read
