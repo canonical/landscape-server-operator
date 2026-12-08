@@ -1,0 +1,37 @@
+name: Diagnose changelog PAT on self-hosted runner
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: self-hosted
+    steps:
+      - name: Check token shape
+        env:
+          CHANGELOG_TOKEN: ${{ secrets.LANDSCAPE_CHANGELOG_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os, re
+          token = os.environ["CHANGELOG_TOKEN"]
+          assert token.startswith(("github_pat_", "ghp_")), "Unexpected token prefix"
+          assert re.fullmatch(r"(?:github_pat_[A-Za-z0-9_]+|ghp_[A-Za-z0-9]+)", token), "Whitespace or control character in token"
+          print("Token shape is valid")
+          PY
+      - name: Test GitHub API from this runner
+        env:
+          GH_TOKEN: ${{ secrets.LANDSCAPE_CHANGELOG_TOKEN }}
+        run: |
+          gh api /user --jq .login
+          gh api repos/canonical/landscape-documentation --jq .full_name
+          gh api repos/canonical/landscape-server-operator --jq .full_name
+      - name: Test checkout-style git authentication from this runner
+        env:
+          CHANGELOG_TOKEN: ${{ secrets.LANDSCAPE_CHANGELOG_TOKEN }}
+        run: |
+          auth=$(printf 'x-access-token:%s' "$CHANGELOG_TOKEN" | base64 -w0)
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+            ls-remote https://github.com/canonical/landscape-documentation HEAD
