@@ -1005,6 +1005,33 @@ def test_cos_agent_scrape_jobs(juju: jubilant.Juju, bundle: None):
     )
 
 
+def test_cos_agent_alert_rules(juju: jubilant.Juju, bundle: None):
+    """The cos-agent relation publishes the Landscape service alert rules."""
+    if not has_cos_agent(juju):
+        pytest.skip("No cos-agent relation")
+
+    config = get_cos_agent_config(juju)
+    alert_names = {
+        rule["alert"]
+        for group in config["metrics_alert_rules"]["groups"]
+        for rule in group["rules"]
+    }
+    expected = {
+        "LandscapeApiMetricsMissing",
+        "LandscapeAppserverMetricsMissing",
+        "LandscapeHttpServerError",
+        "LandscapeMessageServerBacklogGrowing",
+        "LandscapeMessageServerBacklogNotProcessing",
+        "LandscapeMessageServerDroppingMessages",
+        "LandscapeMessageServerMetricsMissing",
+        "LandscapeMessageServerProcessingErrors",
+        "LandscapePackageUploadMetricsMissing",
+        "LandscapePingserverMetricsMissing",
+        "PackageSearchDown",
+    }
+    assert expected <= alert_names, f"Missing alerts: {expected - alert_names}"
+
+
 def test_cos_agent_dashboards_present(
     juju: jubilant.Juju,
     bundle: None,
