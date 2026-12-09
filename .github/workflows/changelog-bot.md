@@ -38,9 +38,17 @@ imports:
 
 # The shared component carries the token wiring: the whole safe_outputs job is
 # bound to LANDSCAPE_CHANGELOG_TOKEN, because the default GITHUB_TOKEN cannot
-# write to canonical/landscape-documentation (github/gh-aw#77580). Only the
-# own-repo PR handler differs per repo and stays here.
+# write to canonical/landscape-documentation (github/gh-aw#77580). The
+# own-repo PR handler and Pi threat-detection engine stay here.
 safe-outputs:
+  threat-detection:
+    runs-on: [self-hosted, noble, amd64]
+    # Reuse the main agent's Pi/OpenRouter model and credentials for detection.
+    # github/gh-aw#86428 added explicit Pi detection with BYOK providers.
+    engine:
+      id: pi
+      model-provider: openai
+      model-catalog: false
   create-pull-request:
     title-prefix: "build: "
     labels: [changelog, automation]
