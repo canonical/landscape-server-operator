@@ -1,11 +1,11 @@
-# © 2025 Canonical Ltd.
+# © 2026 Canonical Ltd.
 
 mock_provider "juju" {}
 
 variables {
   model_uuid = uuid()
   landscape_server = {
-    revision = 150
+    revision = 134
   }
   haproxy         = {}
   postgresql      = {}
@@ -14,14 +14,6 @@ variables {
 
 run "validate_output_structure" {
   command = apply
-
-  variables {
-    landscape_server = {
-      revision = 150
-    }
-  }
-
-
 
   assert {
     condition     = output.applications != null
@@ -47,37 +39,7 @@ run "validate_output_structure" {
     condition     = can(output.applications.rabbitmq_server)
     error_message = "Applications output should include rabbitmq_server"
   }
-
-  assert {
-    condition     = can(output.applications.pgbouncer)
-    error_message = "Applications output should include pgbouncer key (may be null)"
-  }
-
-  assert {
-    condition     = can(output.applications.landscape_debarchive)
-    error_message = "Applications output should include landscape_debarchive key (may be null)"
-  }
-
-  assert {
-    condition     = can(output.applications.landscape_task_handler)
-    error_message = "Applications output should include landscape_task_handler key (may be null)"
-  }
 }
-
-run "validate_has_modern_amqp_relations_output" {
-  command = plan
-
-  assert {
-    condition     = output.has_modern_amqp_relations != null
-    error_message = "has_modern_amqp_relations output should exist"
-  }
-
-  assert {
-    condition     = output.has_modern_amqp_relations == local.has_modern_amqp_relations
-    error_message = "has_modern_amqp_relations output should match the local value"
-  }
-}
-
 
 run "validate_optional_outputs" {
   command = plan
@@ -103,7 +65,7 @@ run "validate_outputs_with_config" {
 
   variables {
     landscape_server = {
-      revision = 150
+      revision = 134
       config = {
         registration_key = "test-key-12345"
         admin_email      = "admin@example.com"

@@ -1,39 +1,35 @@
-// Modern deloyment (26.04)
+// Landscape 24.04 LTS deployment
+// Revisions resolved for amd64 (the module's default constraint is arch=amd64).
 landscape_server = {
-  channel = "26.04/stable"
+  channel  = "24.04/stable"
+  revision = 134
+  base     = "ubuntu@24.04"
   config = {
-    autoregistration               = "true"
-    landscape_ppa                  = "ppa:landscape/self-hosted-26.04"
-    root_url                       = "https://landscape.local/"
-    enable_hostagent_messenger     = "true"
-    enable_ubuntu_installer_attach = "true"
-    outbox_snap_channel            = "latest/stable"
+    landscape_ppa = "ppa:landscape/self-hosted-24.04"
+    root_url      = "https://landscape.local/"
   }
-  base = "ubuntu@24.04"
-}
-
-postgresql = {
-  channel = "16/stable"
-  base    = "ubuntu@24.04"
-}
-
-pgbouncer = {
-  channel = "1/stable"
-  base    = "ubuntu@24.04"
 }
 
 haproxy = {
-  channel = "2.8/stable"
-  base    = "ubuntu@24.04"
-  config  = {}
+  channel  = "latest/stable"
+  revision = 147
+  base     = "ubuntu@24.04"
+  config = {
+    default_timeouts            = "queue 60000, connect 5000, client 120000, server 120000"
+    services                    = ""
+    ssl_cert                    = "SELFSIGNED"
+    global_default_bind_options = "no-tlsv10"
+  }
 }
 
-landscape_debarchive = {
-  channel = "latest/stable"
-  base    = "ubuntu@24.04"
+postgresql = {
+  channel  = "14/stable"
+  revision = 1217
+  base     = "ubuntu@22.04"
 }
 
-landscape_task_handler = {
-  channel = "latest/stable"
-  base    = "ubuntu@24.04"
+rabbitmq_server = {
+  channel  = "3.12/stable"
+  revision = 294
+  base     = "ubuntu@24.04"
 }
