@@ -8,12 +8,14 @@ NOTE: These tests assume an IPv4 public address for the Landscape Server charm.
 from base64 import b64decode
 import json
 import lzma
+from pathlib import Path
 import re
 import shlex
 from urllib.parse import urlparse
 
 import jubilant
 import pytest
+import yaml
 
 from charm import (
     DEFAULT_SERVICES,
@@ -1017,17 +1019,10 @@ def test_cos_agent_alert_rules(juju: jubilant.Juju, bundle: None):
         for rule in group["rules"]
     }
     expected = {
-        "LandscapeApiMetricsMissing",
-        "LandscapeAppserverMetricsMissing",
-        "LandscapeHttpServerError",
-        "LandscapeMessageServerBacklogGrowing",
-        "LandscapeMessageServerBacklogNotProcessing",
-        "LandscapeMessageServerDroppingMessages",
-        "LandscapeMessageServerMetricsMissing",
-        "LandscapeMessageServerProcessingErrors",
-        "LandscapePackageUploadMetricsMissing",
-        "LandscapePingserverMetricsMissing",
-        "PackageSearchDown",
+        rule["alert"]
+        for path in Path("src/prometheus_alert_rules").glob("*.yaml")
+        for group in yaml.safe_load(path.read_text())["groups"]
+        for rule in group["rules"]
     }
     assert expected <= alert_names, f"Missing alerts: {expected - alert_names}"
 

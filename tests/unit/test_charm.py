@@ -43,6 +43,7 @@ from ops.testing import (
     TCPPort,
 )
 import pytest
+import yaml
 
 from charm import (
     AUTOREGISTRATION_SCRIPT,
@@ -120,19 +121,12 @@ class TestGrafanaMachineAgentRelation(unittest.TestCase):
             for rule in group["rules"]
         }
         expected = {
-            "LandscapeApiMetricsMissing",
-            "LandscapeAppserverMetricsMissing",
-            "LandscapeHttpServerError",
-            "LandscapeMessageServerBacklogGrowing",
-            "LandscapeMessageServerBacklogNotProcessing",
-            "LandscapeMessageServerDroppingMessages",
-            "LandscapeMessageServerMetricsMissing",
-            "LandscapeMessageServerProcessingErrors",
-            "LandscapePackageUploadMetricsMissing",
-            "LandscapePingserverMetricsMissing",
-            "PackageSearchDown",
+            rule["alert"]
+            for path in Path("src/prometheus_alert_rules").glob("*.yaml")
+            for group in yaml.safe_load(path.read_text())["groups"]
+            for rule in group["rules"]
         }
-        self.assertEqual(set(), expected - alert_names)
+        self.assertEqual(expected - alert_names, set())
 
     def test_metrics_scrape_configs(self):
         """

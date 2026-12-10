@@ -16,6 +16,8 @@ tests:
         values: '0+1x30'
       - series: 'up{juju_unit="landscape-server/0",landscape_service="appserver"}'
         values: '1+0x30'
+      - series: 'up{juju_unit="landscape-server/0",landscape_service="api"}'
+        values: '0+0x30'
       - series: 'up{juju_unit="landscape-server/0",landscape_service="message-server"}'
         values: '1+0x30'
       - series: 'up{juju_unit="landscape-server/0",landscape_service="package-upload"}'
@@ -66,15 +68,22 @@ tests:
             exp_annotations:
               summary: "Landscape message-server is reporting processing errors"
               description: "landscape-server/0 has continued to report errors for test messages for at least 5 minutes. LABELS = map[juju_unit:landscape-server/0 message_type:test]"
+      - eval_time: 5m
+        alertname: LandscapeApiDown
+        exp_alerts: []
       - eval_time: 15m
-        alertname: LandscapeApiMetricsMissing
+        alertname: LandscapeApiDown
         exp_alerts:
           - exp_labels:
-              severity: warning
+              severity: critical
+              juju_unit: landscape-server/0
               landscape_service: api
             exp_annotations:
-              summary: "Landscape API metrics are missing"
-              description: "Prometheus has had no API scrape target for at least 10 minutes. Check the cos-agent scrape configuration."
+              summary: "Landscape API is down on landscape-server/0"
+              description: "Prometheus has been unable to scrape the API on landscape-server/0 for at least 10 minutes. Check the service."
+      - eval_time: 15m
+        alertname: LandscapeApiMetricsMissing
+        exp_alerts: []
       - eval_time: 30m
         alertname: LandscapeMessageServerBacklogNotProcessing
         exp_alerts:
@@ -96,3 +105,27 @@ tests:
             exp_annotations:
               summary: "Landscape message-server backlog is growing"
               description: "landscape-server/0 has had a growing p95 backlog above 50 messages for at least 30 minutes. LABELS = map[juju_unit:landscape-server/0]"
+
+  - interval: 1m
+    input_series:
+      - series: 'up{juju_unit="landscape-server/0",landscape_service="appserver"}'
+        values: '1+0x15'
+      - series: 'up{juju_unit="landscape-server/0",landscape_service="message-server"}'
+        values: '1+0x15'
+      - series: 'up{juju_unit="landscape-server/0",landscape_service="package-upload"}'
+        values: '1+0x15'
+      - series: 'up{juju_unit="landscape-server/0",landscape_service="pingserver"}'
+        values: '1+0x15'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: LandscapeApiDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: LandscapeApiMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              landscape_service: api
+            exp_annotations:
+              summary: "Landscape API metrics are missing"
+              description: "Prometheus has had no API scrape target for at least 10 minutes. Check the cos-agent scrape configuration."
