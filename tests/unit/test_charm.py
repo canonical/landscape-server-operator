@@ -128,6 +128,19 @@ class TestGrafanaMachineAgentRelation(unittest.TestCase):
         }
         self.assertEqual(expected - alert_names, set())
 
+    def test_log_files_included_in_relation(self):
+        """Landscape provides its log files with principal topology to the relation."""
+        context = Context(LandscapeServerCharm)
+        relation = Relation("cos-agent")
+        state = State(relations=[relation])
+
+        result = context.run(context.on.relation_joined(relation), state)
+        config = self._get_cos_agent_relation_config(result)
+
+        self.assertEqual(
+            config["include_log_files"], ["/var/log/landscape-server/*.log"]
+        )
+
     def test_metrics_scrape_configs(self):
         """
         Landscape provides scrape configs for each instrumented Landscape service.

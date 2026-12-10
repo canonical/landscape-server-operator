@@ -534,6 +534,7 @@ class LandscapeServerCharm(CharmBase):
             self,
             scrape_configs=self._generate_scrape_configs,
             metrics_rules_dir=METRICS_RULES_DIR,
+            include_log_files=["/var/log/landscape-server/*.log"],
             refresh_events=[
                 self.on.config_changed,
                 self.on.upgrade_charm,
