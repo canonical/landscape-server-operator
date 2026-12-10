@@ -636,6 +636,63 @@ run "test_installer_attach_https_cross_model" {
   }
 }
 
+run "test_grpc_uses_external_certificate_provider_application" {
+  command = plan
+
+  variables {
+    landscape_server = {
+      channel = "26.10/stable"
+      config = {
+        enable_hostagent_messenger     = "true"
+        enable_ubuntu_installer_attach = "true"
+      }
+    }
+    tls_certificates            = null
+    tls_certificates_app_name   = "self-signed-certificates"
+    haproxy_route_offer_url     = "admin/lbaas.haproxy-route"
+    haproxy_route_tcp_offer_url = "admin/lbaas.haproxy-route-tcp"
+  }
+
+  assert {
+    condition     = length(juju_application.tls_certificates) == 0
+    error_message = "An existing certificate provider must not be deployed by the module"
+  }
+
+  assert {
+    condition     = length(juju_integration.landscape_server_grpc_certificates) == 1
+    error_message = "landscape-server should integrate with the existing certificate provider for gRPC TLS"
+  }
+
+  assert {
+    condition = contains(
+      [for application in juju_integration.landscape_server_grpc_certificates[0].application : application.name],
+      "self-signed-certificates"
+    )
+    error_message = "The gRPC certificates integration should use the configured application name"
+  }
+
+  assert {
+    condition     = length(juju_integration.landscape_server_hostagent_messenger_haproxy_route_https_lbaas) == 1 && length(juju_integration.landscape_server_ubuntu_installer_attach_haproxy_route_lbaas) == 1
+    error_message = "An existing certificate provider should enable both gRPC HTTPS routes"
+  }
+
+  assert {
+    condition     = length(juju_offer.tls_certificates_send_ca_cert) == 1 && juju_offer.tls_certificates_send_ca_cert[0].application_name == "self-signed-certificates"
+    error_message = "The existing provider's CA should be offered to the cross-model haproxy"
+  }
+}
+
+run "test_tls_certificate_provider_sources_are_mutually_exclusive" {
+  command = plan
+
+  variables {
+    tls_certificates          = {}
+    tls_certificates_app_name = "self-signed-certificates"
+  }
+
+  expect_failures = [var.tls_certificates_app_name]
+}
+
 run "test_installer_attach_without_certificate_provider_has_no_route" {
   command = plan
 
@@ -789,6 +846,40 @@ run "test_grpc_routes_on_26_04_from_rev_599_use_https" {
   assert {
     condition     = length(juju_integration.landscape_server_grpc_certificates) == 1
     error_message = "landscape-server should relate to the certificate provider"
+  }
+}
+
+run "test_in_model_consumers_use_external_certificate_provider_application" {
+  command = plan
+
+  variables {
+    landscape_server = {
+      channel  = "26.10/stable"
+      revision = 625
+    }
+    tls_certificates          = null
+    tls_certificates_app_name = "self-signed-certificates"
+  }
+
+  assert {
+    condition = (
+      length(juju_application.tls_certificates) == 0 &&
+      length(juju_integration.haproxy_certificates) == 1 &&
+      length(juju_integration.haproxy_receive_ca_certs) == 1 &&
+      length(juju_integration.landscape_task_handler_certificates) == 1
+    )
+    error_message = "HAProxy and the task handler should integrate with an existing provider without deploying another one"
+  }
+
+  assert {
+    condition = alltrue([
+      for integration in [
+        juju_integration.haproxy_certificates[0],
+        juju_integration.haproxy_receive_ca_certs[0],
+        juju_integration.landscape_task_handler_certificates[0],
+      ] : contains([for application in integration.application : application.name], "self-signed-certificates")
+    ])
+    error_message = "Every in-model certificate consumer should use the configured application name"
   }
 }
 

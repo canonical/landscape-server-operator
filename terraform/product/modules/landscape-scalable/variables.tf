@@ -120,7 +120,7 @@ variable "pgbouncer" {
 }
 
 variable "tls_certificates" {
-  description = "Configuration for the certificates charm deployed. Currently only integrated with HAProxy automatically. Set to null to skip deployment."
+  description = "Configuration for the certificates charm to deploy and integrate with Landscape Server, HAProxy, and the task handler. Set to null when using tls_certificates_app_name or to skip certificate integration."
   type = object({
     app_name    = optional(string, "tls-certificates")
     channel     = optional(string, "1/stable")
@@ -133,6 +133,18 @@ variable "tls_certificates" {
 
   default  = {}
   nullable = true
+}
+
+variable "tls_certificates_app_name" {
+  description = "Name of an existing TLS certificates application in the same model. It must expose certificates and send-ca-cert endpoints. Set tls_certificates to null when using an existing application."
+  type        = string
+  default     = null
+  nullable    = true
+
+  validation {
+    condition     = var.tls_certificates == null || var.tls_certificates_app_name == null
+    error_message = "Set tls_certificates to null when using tls_certificates_app_name; the module cannot use two certificate providers."
+  }
 }
 
 variable "landscape_debarchive" {
