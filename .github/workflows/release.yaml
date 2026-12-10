@@ -55,6 +55,7 @@ jobs:
             - lint
             - test
             - build
+            - release-to-2704
 
         uses: canonical/data-platform-workflows/.github/workflows/release_charm_edge.yaml@v35.0.2
         with:
