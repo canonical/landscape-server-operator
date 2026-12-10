@@ -1,0 +1,131 @@
+rule_files:
+  - ../../src/prometheus_alert_rules/landscape-services.yaml
+  - ../../src/prometheus_alert_rules/message-server.yaml
+  - ../../src/prometheus_alert_rules/package-search.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'landscape_api_http_request_total{juju_unit="landscape-server/0",landscape_service="api",http_route="/v1/test",http_request_method="GET",http_response_status_code="500"}'
+        values: '0+1x30'
+      - series: 'landscape_message_server_message_dropped_total{juju_unit="landscape-server/0",landscape_service="message-server"}'
+        values: '0+1x30'
+      - series: 'landscape_message_server_message_error_total{juju_unit="landscape-server/0",landscape_service="message-server",message_type="test"}'
+        values: '0+1x30'
+      - series: 'up{juju_unit="landscape-server/0",landscape_service="appserver"}'
+        values: '1+0x30'
+      - series: 'up{juju_unit="landscape-server/0",landscape_service="api"}'
+        values: '0+0x30'
+      - series: 'up{juju_unit="landscape-server/0",landscape_service="message-server"}'
+        values: '1+0x30'
+      - series: 'up{juju_unit="landscape-server/0",landscape_service="package-upload"}'
+        values: '1+0x30'
+      - series: 'up{juju_unit="landscape-server/0",landscape_service="pingserver"}'
+        values: '1+0x30'
+      - series: 'landscape_message_server_message_remaining_bucket{juju_unit="landscape-server/0",landscape_service="message-server",le="50.0"}'
+        values: '0 89 177 264 350 435 519 602 684 765 845 924 1002 1079 1155 1230 1304 1377 1449 1520 1590 1659 1727 1794 1860 1925 1989 2052 2114 2175 2235 2294 2352 2409 2465 2520 2574 2627 2679 2730 2780 2829 2877 2924 2970 3015 3059 3102 3144 3185 3225 3264 3302 3339 3375 3410 3444 3477 3509 3540 3570'
+      - series: 'landscape_message_server_message_remaining_bucket{juju_unit="landscape-server/0",landscape_service="message-server",le="250.0"}'
+        values: '0+100x60'
+      - series: 'landscape_message_server_message_remaining_bucket{juju_unit="landscape-server/0",landscape_service="message-server",le="+Inf"}'
+        values: '0+100x60'
+      - series: 'landscape_message_server_message_processed_total{juju_unit="landscape-server/0",landscape_service="message-server",message_type="test"}'
+        values: '0+0x30'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LandscapeHttpServerError
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: LandscapeHttpServerError
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              juju_unit: landscape-server/0
+              landscape_service: api
+              http_route: /v1/test
+              http_request_method: GET
+              http_response_status_code: "500"
+            exp_annotations:
+              summary: "Landscape service api is returning HTTP 5xx responses"
+              description: "landscape-server/0 has returned HTTP 500 responses from /v1/test for at least 5 minutes. LABELS = map[http_request_method:GET http_response_status_code:500 http_route:/v1/test juju_unit:landscape-server/0 landscape_service:api]"
+      - eval_time: 15m
+        alertname: LandscapeMessageServerDroppingMessages
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              juju_unit: landscape-server/0
+            exp_annotations:
+              summary: "Landscape message-server is dropping messages"
+              description: "landscape-server/0 has continued to drop messages for at least 5 minutes. Inspect message-server logs and client load. LABELS = map[juju_unit:landscape-server/0]"
+      - eval_time: 15m
+        alertname: LandscapeMessageServerProcessingErrors
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              juju_unit: landscape-server/0
+              message_type: test
+            exp_annotations:
+              summary: "Landscape message-server is reporting processing errors"
+              description: "landscape-server/0 has continued to report errors for test messages for at least 5 minutes. LABELS = map[juju_unit:landscape-server/0 message_type:test]"
+      - eval_time: 5m
+        alertname: LandscapeApiDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: LandscapeApiDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              juju_unit: landscape-server/0
+              landscape_service: api
+            exp_annotations:
+              summary: "Landscape API is down on landscape-server/0"
+              description: "Prometheus has been unable to scrape the API on landscape-server/0 for at least 10 minutes. Check the service."
+      - eval_time: 15m
+        alertname: LandscapeApiMetricsMissing
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: LandscapeMessageServerBacklogNotProcessing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              juju_unit: landscape-server/0
+            exp_annotations:
+              summary: "Landscape message-server has a backlog and is not processing messages"
+              description: "landscape-server/0 has a p95 backlog above 50 messages with no processed messages for at least 15 minutes. LABELS = map[juju_unit:landscape-server/0]"
+      - eval_time: 30m
+        alertname: LandscapeMessageServerBacklogGrowing
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: LandscapeMessageServerBacklogGrowing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              juju_unit: landscape-server/0
+            exp_annotations:
+              summary: "Landscape message-server backlog is growing"
+              description: "landscape-server/0 has had a growing p95 backlog above 50 messages for at least 30 minutes. LABELS = map[juju_unit:landscape-server/0]"
+
+  - interval: 1m
+    input_series:
+      - series: 'up{juju_unit="landscape-server/0",landscape_service="appserver"}'
+        values: '1+0x15'
+      - series: 'up{juju_unit="landscape-server/0",landscape_service="message-server"}'
+        values: '1+0x15'
+      - series: 'up{juju_unit="landscape-server/0",landscape_service="package-upload"}'
+        values: '1+0x15'
+      - series: 'up{juju_unit="landscape-server/0",landscape_service="pingserver"}'
+        values: '1+0x15'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: LandscapeApiDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: LandscapeApiMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              landscape_service: api
+            exp_annotations:
+              summary: "Landscape API metrics are missing"
+              description: "Prometheus has had no API scrape target for at least 10 minutes. Check the cos-agent scrape configuration."

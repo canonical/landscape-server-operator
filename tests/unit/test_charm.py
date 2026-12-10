@@ -43,6 +43,7 @@ from ops.testing import (
     TCPPort,
 )
 import pytest
+import yaml
 
 from charm import (
     AUTOREGISTRATION_SCRIPT,
@@ -104,6 +105,28 @@ class TestGrafanaMachineAgentRelation(unittest.TestCase):
 
         self.assertIn("metrics_scrape_jobs", config)
         self.assertIn("metrics_alert_rules", config)
+
+    def test_landscape_alert_rules_included_in_relation(self):
+        """Landscape publishes all service-specific alert rules over cos-agent."""
+        context = Context(LandscapeServerCharm)
+        relation = Relation("cos-agent")
+        state = State(relations=[relation])
+
+        result = context.run(context.on.relation_joined(relation), state)
+        config = self._get_cos_agent_relation_config(result)
+
+        alert_names = {
+            rule["alert"]
+            for group in config["metrics_alert_rules"]["groups"]
+            for rule in group["rules"]
+        }
+        expected = {
+            rule["alert"]
+            for path in Path("src/prometheus_alert_rules").glob("*.yaml")
+            for group in yaml.safe_load(path.read_text())["groups"]
+            for rule in group["rules"]
+        }
+        self.assertEqual(expected - alert_names, set())
 
     def test_metrics_scrape_configs(self):
         """
