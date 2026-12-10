@@ -53,6 +53,53 @@ class TestWebsiteRelationJoined:
 
         assert isinstance(state_out.unit_status, BlockedStatus)
 
+    def test_upgrade_refreshes_existing_relation(self):
+        """Upgrade republishes legacy HAProxy data without the retired routes."""
+        context = Context(LandscapeServerCharm)
+        relation = Relation("website")
+        state = State(relations=[relation])
+
+        with patch.object(LandscapeServerCharm, "_update_haproxy_connection") as update:
+            context.run(context.on.upgrade_charm(), state)
+
+        update.assert_called_once()
+        assert update.call_args.args[0].id == relation.id
+        assert update.call_args.args[0].name == relation.endpoint
+
+    def test_unused_routes_not_configured(self):
+        """The legacy HAProxy config omits the unused upload and repository routes."""
+        context = Context(LandscapeServerCharm)
+        relation = Relation(
+            "website",
+            remote_units_data={0: {"public-address": "https://haproxy.test"}},
+        )
+        state = State(
+            config={"worker_counts": 1},
+            relations=[relation],
+        )
+        state_out = context.run(context.on.relation_joined(relation), state)
+        services = yaml.safe_load(
+            state_out.get_relation(relation.id).local_unit_data["services"]
+        )
+        web_services = {
+            service["service_name"]: service
+            for service in services
+            if service["service_name"] in {"landscape-http", "landscape-https"}
+        }
+
+        assert set(web_services) == {"landscape-http", "landscape-https"}
+        for service in web_services.values():
+            assert not any(
+                path in option
+                for option in service["service_options"]
+                for path in ("/upload", "/repository")
+            )
+            assert not any(
+                "package-upload" in backend["backend_name"]
+                for backend in service["backends"]
+            )
+        assert DEFAULT_REDIRECT_SCHEME == "redirect scheme https unless ping"
+
     def test_allows_default_ssl_cert_without_key(self):
         """
         If the `ssl_cert` parameter is `"DEFAULT"`, then allow an empty `ssl_key`.
@@ -227,13 +274,11 @@ class TestCreateHTTPService(unittest.TestCase):
         self.pingserver_port = 10000
         self.message_server_port = 11000
         self.api_port = 12000
-        self.package_upload_port = 13000
         self.service_ports = {
             "appserver": self.appserver_port,
             "pingserver": self.pingserver_port,
             "message-server": self.message_server_port,
             "api": self.api_port,
-            "package-upload": self.package_upload_port,
         }
         self.server_options = ["check", "inter 5000", "rise 2", "fall 5", "maxconn 50"]
         self.http_service = {
@@ -502,61 +547,6 @@ class TestCreateHTTPService(unittest.TestCase):
 
         self.assertIn(expected, service["backends"])
 
-    def test_package_upload_backend(self):
-        """
-        Creates a landscape-package-upload backend if the unit is the leader.
-        """
-        server_ip = "10.194.61.5"
-        unitname = "unitname"
-
-        service = create_http_service(
-            http_service=self.http_service,
-            server_ip=server_ip,
-            unit_name=unitname,
-            worker_counts=1,
-            is_leader=True,
-            error_files=(),
-            service_ports=self.service_ports,
-            server_options=self.server_options,
-        )
-
-        expected = {
-            "backend_name": f"{HTTPBackend.PACKAGE_UPLOAD}",
-            "servers": [
-                (
-                    f"landscape-package-upload-{unitname}-0",
-                    server_ip,
-                    self.package_upload_port,
-                    self.server_options,
-                )
-            ],
-        }
-
-        self.assertIn(expected, service["backends"])
-
-    def test_no_package_upload_on_nonleader(self):
-        """
-        Does not create a landscape-package-upload backend if the unit is not the
-        leader.
-        """
-        service = create_http_service(
-            http_service=self.http_service,
-            server_ip="",
-            unit_name="",
-            worker_counts=1,
-            is_leader=False,
-            error_files=(),
-            service_ports=self.service_ports,
-            server_options=self.server_options,
-        )
-
-        expected = {
-            "backend_name": f"{HTTPBackend.PACKAGE_UPLOAD}",
-            "servers": [],
-        }
-
-        self.assertIn(expected, service["backends"])
-
     def test_hashid_databases_backend(self):
         """
         Creates a landscape-hashid-databases backend if the unit is the leader.
@@ -655,13 +645,11 @@ class TestCreateHTTPSService(unittest.TestCase):
         self.pingserver_port = 10000
         self.message_server_port = 11000
         self.api_port = 12000
-        self.package_upload_port = 13000
         self.service_ports = {
             "appserver": self.appserver_port,
             "pingserver": self.pingserver_port,
             "message-server": self.message_server_port,
             "api": self.api_port,
-            "package-upload": self.package_upload_port,
         }
         self.server_options = ["check", "inter 5000", "rise 2", "fall 5", "maxconn 50"]
         self.https_service = {
@@ -993,63 +981,6 @@ class TestCreateHTTPSService(unittest.TestCase):
 
         self.assertIn(expected, service["backends"])
 
-    def test_package_upload_backend(self):
-        """
-        Creates a landscape-package-upload backend if the unit is the leader.
-        """
-        server_ip = "10.194.61.5"
-        unitname = "unitname"
-
-        service = create_https_service(
-            https_service=self.https_service,
-            ssl_cert="",
-            server_ip=server_ip,
-            unit_name=unitname,
-            worker_counts=1,
-            is_leader=True,
-            error_files=(),
-            service_ports=self.service_ports,
-            server_options=self.server_options,
-        )
-
-        expected = {
-            "backend_name": f"{HTTPSBackend.PACKAGE_UPLOAD}",
-            "servers": [
-                (
-                    f"landscape-package-upload-{unitname}-0",
-                    server_ip,
-                    self.package_upload_port,
-                    self.server_options,
-                )
-            ],
-        }
-
-        self.assertIn(expected, service["backends"])
-
-    def test_no_package_upload_on_nonleader(self):
-        """
-        Does not create a landscape-package-upload backend if the unit is not
-        the leader.
-        """
-        service = create_https_service(
-            https_service=self.https_service,
-            ssl_cert="",
-            server_ip="",
-            unit_name="",
-            worker_counts=1,
-            is_leader=False,
-            error_files=(),
-            service_ports=self.service_ports,
-            server_options=self.server_options,
-        )
-
-        expected = {
-            "backend_name": f"{HTTPSBackend.PACKAGE_UPLOAD}",
-            "servers": [],
-        }
-
-        self.assertIn(expected, service["backends"])
-
     def test_hashid_databases_backend(self):
         """
         Creates a landscape-hashid-databases backend if the unit is the leader.
@@ -1371,7 +1302,7 @@ class TestRedirectHTTPS:
     def test_default(self):
         """
         If `redirect_https=default`, the redirect stanza appears and includes only
-        ping and repository.
+        ping.
         """
         context = Context(LandscapeServerCharm)
         relation = Relation(

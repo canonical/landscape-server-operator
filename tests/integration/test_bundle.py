@@ -167,7 +167,7 @@ def test_redirect_https_none_routes_not_redirected(juju: jubilant.Juju):
         juju.config("landscape-server", values={"redirect_https": "none"})
         juju.wait(all_landscape_active, timeout=300)
 
-        for route in ("ping", "api/about", "message-system", "upload"):
+        for route in ("ping", "api/about", "message-system"):
             url = f"http://{host}/{route}"
             wait_for_http_status(
                 url,
@@ -232,7 +232,7 @@ def test_redirect_https_all_routes_redirect_to_https(juju: jubilant.Juju):
 def test_redirect_https_default_routes_redirect_to_https(juju: jubilant.Juju):
     """
     When redirect_https=default, HTTP requests are redirected to HTTPS except for
-    /ping and /repository which always allow plain HTTP.
+    /ping, which always allows plain HTTP.
     """
     host = _haproxy_ip(juju)
     hostname = urlparse(
@@ -259,6 +259,7 @@ def test_redirect_https_default_routes_redirect_to_https(juju: jubilant.Juju):
             "api/about",
             "hash-id-databases",
             "upload",
+            "repository",
             "zzz-some-default-route",
         ):
             url = f"http://{host}/{route}"
@@ -288,7 +289,7 @@ def test_services_up_over_https(juju: jubilant.Juju):
 
     juju.wait(all_landscape_active, timeout=300)
 
-    routes = ("ping", "api/about", "message-system", "", "upload")
+    routes = ("ping", "api/about", "message-system", "")
 
     session = get_session()
     for route in routes:
@@ -646,14 +647,10 @@ def test_ubuntu_installer_attach_toggle_no_maintenance(juju: jubilant.Juju):
         juju.wait(all_landscape_active, timeout=300)
 
 
-def test_non_leader_unit_redirects_leader_only_services(juju: jubilant.Juju):
+def test_unused_routes_not_published(juju: jubilant.Juju):
+    """The retired upload and repository routes are denied by the appserver route."""
     juju.wait(all_landscape_active, timeout=300)
     status = juju.status()
-    units = status.apps["landscape-server"].units
-
-    if len(units) <= 1:
-        pytest.skip("Need more than 1 unit to have a non-leader!")
-
     haproxy = status.apps.get("haproxy")
     if not haproxy:
         pytest.skip("No haproxy app found in current model")
@@ -663,16 +660,13 @@ def test_non_leader_unit_redirects_leader_only_services(juju: jubilant.Juju):
         juju.config("landscape-server").get("root_url") or "https://landscape.local/"
     )
     hostname = urlparse(root_url).hostname or "landscape.local"
-    assert (
-        get_session()
-        .get(
-            f"https://{host}/upload",
+    for route in ("upload", "repository"):
+        response = get_session().get(
+            f"https://{host}/{route}",
             verify=False,
             headers={"Host": hostname},
         )
-        .status_code
-        == 200
-    )
+        assert response.status_code == 403
 
 
 def test_appserver_haproxy_route_enabled(juju: jubilant.Juju):
@@ -1176,8 +1170,8 @@ def test_legacy_haproxy_redirect_https_none(juju: jubilant.Juju):
 @pytest.mark.skipif(USE_HOST_JUJU_MODEL, reason=LIVE_MODEL_SKIP_REASON)
 def test_legacy_haproxy_redirect_https_default(juju: jubilant.Juju):
     """
-    If `redirect_https=default`, redirect all HTTP requests except /ping and
-    /repository to HTTPS via the legacy HAProxy charm.
+    If `redirect_https=default`, redirect all HTTP requests except /ping to HTTPS
+    via the legacy HAProxy charm.
     """
     host = _legacy_haproxy_host(juju)
     original = juju.config("landscape-server").get("redirect_https")
@@ -1185,7 +1179,7 @@ def test_legacy_haproxy_redirect_https_default(juju: jubilant.Juju):
         juju.config("landscape-server", values={"redirect_https": "default"})
         juju.wait(all_landscape_active, timeout=300)
 
-        for route in ("ping", "repository"):
+        for route in ("ping",):
             url = f"http://{host}/{route}"
             response = get_session().get(url, allow_redirects=False)
             assert not response.is_redirect, f"Got {response} from {url}"
@@ -1197,6 +1191,7 @@ def test_legacy_haproxy_redirect_https_default(juju: jubilant.Juju):
             "hash-id-databases",
             "message-system",
             "upload",
+            "repository",
             "zzz-some-default-route",
         ):
             url = f"http://{host}/{route}"

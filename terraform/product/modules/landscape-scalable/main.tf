@@ -213,7 +213,7 @@ resource "juju_integration" "landscape_server_package_upload_haproxy_route_in_mo
 
   application {
     name     = module.landscape_server.app_name
-    endpoint = module.landscape_server.requires.package_upload_haproxy_route
+    endpoint = try(module.landscape_server.requires.package_upload_haproxy_route, null)
   }
 
   application {
@@ -223,7 +223,7 @@ resource "juju_integration" "landscape_server_package_upload_haproxy_route_in_mo
 
   depends_on = [module.landscape_server, module.haproxy]
 
-  count = var.haproxy != null && var.haproxy_route_offer_url == null && local.has_haproxy_route ? 1 : 0
+  count = var.haproxy != null && var.haproxy_route_offer_url == null && local.has_haproxy_route && local.has_package_upload_haproxy_route ? 1 : 0
 }
 
 resource "juju_integration" "landscape_server_repository_haproxy_route_in_model" {
@@ -231,7 +231,7 @@ resource "juju_integration" "landscape_server_repository_haproxy_route_in_model"
 
   application {
     name     = module.landscape_server.app_name
-    endpoint = module.landscape_server.requires.repository_haproxy_route
+    endpoint = try(module.landscape_server.requires.repository_haproxy_route, null)
   }
 
   application {
@@ -241,7 +241,7 @@ resource "juju_integration" "landscape_server_repository_haproxy_route_in_model"
 
   depends_on = [module.landscape_server, module.haproxy]
 
-  count = var.haproxy != null && var.haproxy_route_offer_url == null && local.has_haproxy_route ? 1 : 0
+  count = var.haproxy != null && var.haproxy_route_offer_url == null && local.has_haproxy_route && local.has_repository_haproxy_route ? 1 : 0
 }
 
 resource "juju_integration" "landscape_server_hostagent_messenger_haproxy_route_https_in_model" {
@@ -432,7 +432,7 @@ resource "juju_integration" "landscape_server_package_upload_haproxy_route_lbaas
 
   application {
     name     = module.landscape_server.app_name
-    endpoint = module.landscape_server.requires.package_upload_haproxy_route
+    endpoint = try(module.landscape_server.requires.package_upload_haproxy_route, null)
   }
 
   application {
@@ -441,7 +441,7 @@ resource "juju_integration" "landscape_server_package_upload_haproxy_route_lbaas
 
   depends_on = [module.landscape_server]
 
-  count = var.haproxy_route_offer_url != null && local.has_haproxy_route ? 1 : 0
+  count = var.haproxy_route_offer_url != null && local.has_haproxy_route && local.has_package_upload_haproxy_route ? 1 : 0
 }
 
 resource "juju_integration" "landscape_server_repository_haproxy_route_lbaas" {
@@ -449,7 +449,7 @@ resource "juju_integration" "landscape_server_repository_haproxy_route_lbaas" {
 
   application {
     name     = module.landscape_server.app_name
-    endpoint = module.landscape_server.requires.repository_haproxy_route
+    endpoint = try(module.landscape_server.requires.repository_haproxy_route, null)
   }
 
   application {
@@ -458,7 +458,7 @@ resource "juju_integration" "landscape_server_repository_haproxy_route_lbaas" {
 
   depends_on = [module.landscape_server]
 
-  count = var.haproxy_route_offer_url != null && local.has_haproxy_route ? 1 : 0
+  count = var.haproxy_route_offer_url != null && local.has_haproxy_route && local.has_repository_haproxy_route ? 1 : 0
 }
 
 resource "juju_integration" "landscape_server_hostagent_messenger_haproxy_route_https_lbaas" {
@@ -530,8 +530,10 @@ resource "juju_integration" "landscape_server_ubuntu_installer_attach_haproxy_ro
 }
 
 locals {
-  has_modern_pg_interface = can(module.landscape_server.requires.database)
-  has_haproxy_route       = coalesce(module.landscape_server.has_modern_haproxy_interface, false)
+  has_modern_pg_interface          = can(module.landscape_server.requires.database)
+  has_haproxy_route                = coalesce(module.landscape_server.has_modern_haproxy_interface, false)
+  has_package_upload_haproxy_route = try(module.landscape_server.requires.package_upload_haproxy_route, null) != null
+  has_repository_haproxy_route     = try(module.landscape_server.requires.repository_haproxy_route, null) != null
   # The debarchive and task-handler relations were added to landscape-server
   # at different times (rev 357 and rev 447 respectively); skip the companion
   # charms when the deployed revision/channel predates its relation

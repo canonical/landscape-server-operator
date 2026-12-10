@@ -326,6 +326,11 @@ run "in_model_haproxy_relations" {
   }
 
   assert {
+    condition     = output.requires.repository_haproxy_route == "repository-haproxy-route"
+    error_message = "Rev 216+ should have repository-haproxy-route relation"
+  }
+
+  assert {
     condition     = output.requires.hostagent_messenger_haproxy_route == "hostagent-messenger-haproxy-route"
     error_message = "Rev 216+ should have hostagent-messenger-haproxy-route relation"
   }
@@ -338,6 +343,49 @@ run "in_model_haproxy_relations" {
   assert {
     condition     = try(output.requires.website, null) == null
     error_message = "Rev 216+ should not have legacy website relation"
+  }
+}
+
+run "unused_route_relations_present_before_rev_711" {
+  command = plan
+
+  variables {
+    model_uuid = uuid()
+    channel    = "26.04/stable"
+    revision   = 710
+    base       = "ubuntu@24.04"
+  }
+
+  assert {
+    condition = (
+      output.requires.package_upload_haproxy_route == "package-upload-haproxy-route" &&
+      output.requires.repository_haproxy_route == "repository-haproxy-route"
+    )
+    error_message = "Revisions before 711 retain the package-upload and repository relations"
+  }
+}
+
+run "unused_route_relations_removed_from_rev_711" {
+  command = plan
+
+  variables {
+    model_uuid = uuid()
+    channel    = "26.04/edge"
+    revision   = 711
+    base       = "ubuntu@24.04"
+  }
+
+  assert {
+    condition = (
+      !contains(keys(output.requires), "package_upload_haproxy_route") &&
+      !contains(keys(output.requires), "repository_haproxy_route")
+    )
+    error_message = "Revisions from 711 do not expose package-upload or repository relations"
+  }
+
+  assert {
+    condition     = output.requires.api_haproxy_route == "api-haproxy-route"
+    error_message = "Revisions from 711 retain the other haproxy-route relations"
   }
 }
 

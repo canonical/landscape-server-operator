@@ -39,6 +39,8 @@ requires:
   api-haproxy-route:
     interface: haproxy-route
     limit: 1
+  # Deprecated and unused. Kept so `juju refresh` does not fail on models that
+  # still have this relation. Remove the relation before dropping the endpoint.
   package-upload-haproxy-route:
     interface: haproxy-route
     limit: 1
@@ -52,6 +54,8 @@ requires:
     interface: tls-certificates
     limit: 1
     optional: true
+  # Deprecated and unused. Kept so `juju refresh` does not fail on models that
+  # still have this relation. Remove the relation before dropping the endpoint.
   repository-haproxy-route:
     interface: haproxy-route
     limit: 1
