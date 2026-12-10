@@ -11,17 +11,17 @@ While it is possible to deploy this module in isolation, it should serve as a bu
 To use this in your Terraform module, import it like this:
 
 ```hcl
-data "juju_model" "my_model" {
-  name = var.model
+variable "model_uuid" {
+  type = string
 }
 
 module "landscape_server" {
-  source = "git::https://github.com/canonical/landscape-server-operator//terraform"
+  source = "git::https://github.com/canonical/landscape-server-operator//terraform/charm?ref=24.04"
 
-  model = juju_model.my_model.name
+  model_uuid = var.model_uuid
   # Customize configuration variables here if needed, for example:
   # config = {
-  #   min_install = true
+  #   min_install = "true"
   # }
 }
 ```
@@ -30,7 +30,7 @@ Then, create integrations, for example:
 
 ```hcl
 resource "juju_integration" "landscape_server_haproxy" {
-  model = juju_model.my_model.name
+  model_uuid = var.model_uuid
 
   application {
     name     = module.haproxy.app_name
@@ -46,13 +46,11 @@ resource "juju_integration" "landscape_server_haproxy" {
 
 The complete list of available integrations can be found on [Charmhub][Integrations].
 
-## Charm revision and relation support
+## Charm revisions
 
 When `revision` is null, the module resolves the latest revision for the selected
 channel, base, and architecture during planning. The architecture is taken from
-`constraints` (`arch=amd64` by default). That revision is used both for the charm
-deployment and for determining which relations it supports; omitting a revision
-does not imply support for every feature.
+`constraints` (`arch=amd64` by default).
 
 Later plans can propose a charm upgrade when a new revision is published to the
 channel. Set `revision` explicitly to keep a fixed revision and skip the channel

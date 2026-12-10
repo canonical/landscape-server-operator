@@ -1,6 +1,6 @@
 # Landscape Scalable Product Module
 
-This module requires a bootstrapped Juju cloud with a model created within it, the name of which can be provided as `model`.
+This module requires a bootstrapped Juju cloud with a model created within it, the UUID of which can be provided as `model_uuid`.
 
 For example, bootstrap a LXD cloud:
 
@@ -55,7 +55,7 @@ channel's revision for the configured base and architecture during planning.
 Later plans can propose charm upgrades as the channel changes. Set
 `landscape_server.revision` explicitly to keep a fixed revision.
 
-This module uses the [Landscape Server charm module](https://github.com/canonical/landscape-charm/tree/main/terraform).
+This module uses the [Landscape Server charm module](../../../charm).
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements

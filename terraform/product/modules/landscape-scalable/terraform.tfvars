@@ -6,7 +6,6 @@ landscape_server = {
   base     = "ubuntu@24.04"
   config = {
     landscape_ppa = "ppa:landscape/self-hosted-24.04"
-    root_url      = "https://landscape.local/"
   }
 }
 
