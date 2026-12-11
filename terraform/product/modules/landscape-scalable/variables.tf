@@ -17,7 +17,6 @@ variable "landscape_server" {
       autoregistration = "true"
     })
     constraints = optional(string, "arch=amd64")
-    resources   = optional(map(string), {})
     revision    = optional(number)
     base        = optional(string, "ubuntu@24.04")
     units       = optional(number, 1)
@@ -40,11 +39,9 @@ variable "postgresql" {
       experimental_max_connections = "500"
     })
     constraints = optional(string, "arch=amd64")
-    resources   = optional(map(string), {})
     revision    = optional(number)
     base        = optional(string, "ubuntu@22.04")
     units       = optional(number, 1)
-    machines    = optional(set(string))
   })
 
   default  = {}
@@ -59,11 +56,9 @@ variable "haproxy" {
     channel     = optional(string, "latest/stable")
     config      = optional(map(string), {})
     constraints = optional(string, "arch=amd64")
-    resources   = optional(map(string), {})
     revision    = optional(number)
     base        = optional(string, "ubuntu@24.04")
     units       = optional(number, 1)
-    machines    = optional(set(string))
   })
 
   default  = {}
@@ -79,7 +74,6 @@ variable "rabbitmq_server" {
       consumer-timeout = "259200000"
     })
     constraints = optional(string, "arch=amd64")
-    resources   = optional(map(string), {})
     revision    = optional(number)
     base        = optional(string, "ubuntu@24.04")
     units       = optional(number, 1)

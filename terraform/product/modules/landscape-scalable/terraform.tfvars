@@ -1,5 +1,9 @@
 // Landscape 24.04 LTS deployment
 // Revisions resolved for amd64 (the module's default constraint is arch=amd64).
+//
+// The config map replaces the module defaults (no merging): root_url falls back
+// to the first HAProxy unit's address and autoregistration stays false.
+// Set root_url to your own domain name before applying.
 landscape_server = {
   channel  = "24.04/stable"
   revision = 134

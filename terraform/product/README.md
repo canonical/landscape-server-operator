@@ -45,7 +45,7 @@ terraform apply
 
 ## Linting and running tests
 
-You can use the Make recipes to check the affect of your changes on the modules.
+You can use the Make recipes to check the effect of your changes on the modules.
 
 Lint:
 

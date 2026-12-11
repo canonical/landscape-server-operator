@@ -29,16 +29,17 @@ module "haproxy" {
 }
 
 module "postgresql" {
-  source      = "git::https://github.com/canonical/postgresql-operator.git//terraform?ref=v16/1.305.0"
-  juju_model  = var.model_uuid
-  config      = var.postgresql.config
-  app_name    = var.postgresql.app_name
-  channel     = var.postgresql.channel
-  constraints = var.postgresql.constraints
-  revision    = var.postgresql.revision
-  base        = var.postgresql.base
-  units       = var.postgresql.units
-  # machines is not supported by the external postgresql module (v16/1.165.0)
+  source        = "git::https://github.com/canonical/postgresql-operator.git//terraform?ref=v16/1.305.0"
+  juju_model    = var.model_uuid
+  config        = var.postgresql.config
+  app_name      = var.postgresql.app_name
+  channel       = var.postgresql.channel
+  constraints   = var.postgresql.constraints
+  revision      = var.postgresql.revision
+  base          = var.postgresql.base
+  units         = var.postgresql.units
+  enable_expose = false
+  # machines is not supported by the external postgresql module (v16/1.305.0)
 
   count = var.postgresql != null ? 1 : 0
 }
