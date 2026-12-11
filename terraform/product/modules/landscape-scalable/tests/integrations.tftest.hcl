@@ -42,7 +42,7 @@ run "validate_all_modules_created" {
   }
 }
 
-run "validate_legacy_integrations_created" {
+run "validate_integrations_created" {
   command = plan
 
   assert {
@@ -51,17 +51,17 @@ run "validate_legacy_integrations_created" {
   }
 
   assert {
-    condition     = length(juju_integration.landscape_server_postgresql_legacy) == 1
-    error_message = "Legacy Landscape-PostgreSQL integration should be created"
+    condition     = length(juju_integration.landscape_server_postgresql) == 1
+    error_message = "Landscape-PostgreSQL integration should be created"
   }
 
   assert {
     condition     = length(juju_integration.landscape_server_rabbitmq_server) == 1
-    error_message = "Legacy Landscape-RabbitMQ integration should be created"
+    error_message = "Landscape-RabbitMQ integration should be created"
   }
 }
 
-run "validate_legacy_haproxy_endpoints" {
+run "validate_haproxy_endpoints" {
   command = plan
 
   assert {
@@ -70,11 +70,11 @@ run "validate_legacy_haproxy_endpoints" {
   }
 }
 
-run "validate_legacy_postgresql_endpoints" {
+run "validate_postgresql_endpoints" {
   command = plan
 
   assert {
-    condition     = sort([for a in juju_integration.landscape_server_postgresql_legacy[0].application : a.endpoint]) == sort(["db", "db-admin"])
+    condition     = sort([for a in juju_integration.landscape_server_postgresql[0].application : a.endpoint]) == sort(["db", "db-admin"])
     error_message = "The PostgreSQL integration should wire landscape-server db to postgresql db-admin"
   }
 }
@@ -110,7 +110,7 @@ run "validate_postgresql_skipped_when_null" {
   }
 
   assert {
-    condition     = length(juju_integration.landscape_server_postgresql_legacy) == 0
+    condition     = length(juju_integration.landscape_server_postgresql) == 0
     error_message = "No postgresql integration should be created when postgresql is null"
   }
 }

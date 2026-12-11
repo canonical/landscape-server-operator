@@ -63,9 +63,9 @@ resource "juju_application" "rabbitmq_server" {
   count = var.rabbitmq_server != null ? 1 : 0
 }
 
-# Legacy (24.04) integrations: landscape-server uses the legacy pgsql db
+# Integrations for the 24.04 topology: landscape-server uses the pgsql db
 # endpoint, the website/reverseproxy HAProxy interface, and a single amqp
-# endpoint. The modern (26.04+) endpoints do not exist on 24.04 revisions.
+# endpoint.
 
 # TODO: update when RMQ charm module exists
 resource "juju_integration" "landscape_server_rabbitmq_server" {
@@ -102,7 +102,7 @@ resource "juju_integration" "landscape_server_haproxy" {
   count = var.haproxy != null ? 1 : 0
 }
 
-resource "juju_integration" "landscape_server_postgresql_legacy" {
+resource "juju_integration" "landscape_server_postgresql" {
   model_uuid = var.model_uuid
 
   application {

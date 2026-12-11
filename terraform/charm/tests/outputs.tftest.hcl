@@ -71,27 +71,27 @@ run "requires_relations" {
 
   assert {
     condition     = output.requires.amqp == "amqp"
-    error_message = "Should require the legacy amqp relation"
+    error_message = "Should require the amqp relation"
   }
 
   assert {
     condition     = output.requires.db == "db"
-    error_message = "Should require the legacy db relation"
+    error_message = "Should require the db relation"
   }
 
   assert {
     condition     = output.requires.website == "website"
-    error_message = "Should require the legacy website relation"
+    error_message = "Should require the website relation"
   }
 
   assert {
     condition     = !can(output.requires.inbound_amqp) && !can(output.requires.outbound_amqp)
-    error_message = "24.04 should not have modern amqp relations"
+    error_message = "Should not have inbound or outbound amqp relations"
   }
 
   assert {
     condition     = !can(output.requires.database) && !can(output.requires.certificates)
-    error_message = "24.04 should not have modern database or certificates relations"
+    error_message = "Should not have database or certificates relations"
   }
 }
 
