@@ -267,6 +267,7 @@ def update_default_settings(updates: dict) -> None:
     running for this installation.
     """
     path = get_default_settings_path()
+    found_keys = set()
     with open(path, "r") as settings_fp:
         new_lines = []
 
@@ -274,10 +275,16 @@ def update_default_settings(updates: dict) -> None:
             if "=" in line and line.split("=")[0] in updates:
                 key = line.split("=")[0]
                 new_line = f'{key}="{updates[key]}"\n'
+                found_keys.add(key)
             else:
                 new_line = line
 
             new_lines.append(new_line)
+
+        # Add any keys that were not found in the existing file
+        for key, value in updates.items():
+            if key not in found_keys:
+                new_lines.append(f'{key}="{value}"\n')
 
     with open(path, "w") as settings_file:
         settings_file.write("".join(new_lines))

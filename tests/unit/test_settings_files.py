@@ -64,33 +64,36 @@ class CapturingStringIO(StringIO):
 
 @pytest.fixture()
 def redirect_systemd_paths(monkeypatch, tmp_path):
+    def redirect(path):
+        # `settings_files.os` is the global `os` module, so these patches also
+        # intercept calls made elsewhere (e.g. pathlib). Callers may pass a
+        # pathlib.Path, whose `.replace()` has a different signature, so
+        # normalise to str first.
+        return os.fspath(path).replace("/etc/systemd/system", str(tmp_path))
+
     real_makedirs = os.makedirs
 
     def fake_makedirs(path, exist_ok=False):
-        real_makedirs(
-            path.replace("/etc/systemd/system", str(tmp_path)), exist_ok=exist_ok
-        )
+        real_makedirs(redirect(path), exist_ok=exist_ok)
 
     monkeypatch.setattr("settings_files.os.makedirs", fake_makedirs)
     real_open = open
 
     def fake_open(path, mode="r", **kwargs):
-        return real_open(
-            path.replace("/etc/systemd/system", str(tmp_path)), mode, **kwargs
-        )
+        return real_open(redirect(path), mode, **kwargs)
 
     monkeypatch.setattr("builtins.open", fake_open)
 
     real_exists = os.path.exists
 
     def fake_exists(path):
-        return real_exists(path.replace("/etc/systemd/system", str(tmp_path)))
+        return real_exists(redirect(path))
 
     monkeypatch.setattr("settings_files.os.path.exists", fake_exists)
     real_remove = os.remove
 
     def fake_remove(path):
-        return real_remove(path.replace("/etc/systemd/system", str(tmp_path)))
+        return real_remove(redirect(path))
 
     monkeypatch.setattr("settings_files.os.remove", fake_remove)
 
@@ -287,7 +290,8 @@ class UpdateDefaultSettingsTestCase(TestCase):
 
     def test_setting_does_not_exist(self):
         """
-        Tests that nothing is changed if the setting does not exist.
+        Tests that a new line is added when trying to update a setting that
+        does not exist.
         """
         infile = StringIO('TEST="no"\n#comment\n')
         outfile = CapturingStringIO()
@@ -302,7 +306,27 @@ class UpdateDefaultSettingsTestCase(TestCase):
             mock_open.side_effect = return_settings
             update_default_settings({"TEST2": "yes"})
 
-        self.assertEqual(outfile.captured, 'TEST="no"\n#comment\n')
+        self.assertEqual(outfile.captured, 'TEST="no"\n#comment\nTEST2="yes"\n')
+
+    def test_setting_does_exist_and_not_exist(self):
+        """
+        Tests that an existing setting is updated and a new setting is added
+        when both are provided.
+        """
+        infile = StringIO('TEST="no"\n#comment\n')
+        outfile = CapturingStringIO()
+
+        def return_settings(path, mode):
+            if mode == "r":
+                return infile
+            else:
+                return outfile
+
+        with patch("builtins.open") as mock_open:
+            mock_open.side_effect = return_settings
+            update_default_settings({"TEST": "yes", "TEST2": "yes"})
+
+        self.assertEqual(outfile.captured, 'TEST="yes"\n#comment\nTEST2="yes"\n')
 
 
 class UpdateServiceConfTestCase(TestCase):

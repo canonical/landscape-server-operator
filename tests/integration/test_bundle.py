@@ -8,12 +8,14 @@ NOTE: These tests assume an IPv4 public address for the Landscape Server charm.
 from base64 import b64decode
 import json
 import lzma
+from pathlib import Path
 import re
 import shlex
 from urllib.parse import urlparse
 
 import jubilant
 import pytest
+import yaml
 
 from charm import (
     DEFAULT_SERVICES,
@@ -449,6 +451,48 @@ def test_get_service_conf_action(juju: jubilant.Juju, bundle: None):
     assert "stores" in config, (
         f"Expected 'stores' section in service.conf, got: {list(config)}"
     )
+
+
+@pytest.mark.skipif(
+    USE_HOST_JUJU_MODEL,
+    reason=LIVE_MODEL_SKIP_REASON,
+)
+def test_service_conf_oidc_removed_when_unset(juju: jubilant.Juju, bundle: None):
+    """
+    Resetting the OIDC options removes them from service.conf.
+
+    Regression test for LNDENG-5112: the charm previously returned early when
+    OIDC was unset and left the old settings in place.
+    """
+    juju.wait(all_landscape_active, timeout=300)
+
+    oidc_config = {
+        "oidc_issuer": "https://accounts.google.com",
+        "oidc_client_id": "test-client-id",
+        "oidc_client_secret": "test-client-secret",
+    }
+
+    def settings() -> dict:
+        result = juju.run("landscape-server/leader", "get-service-conf")
+        assert result.status == "completed"
+        config = json.loads(result.results["config"])
+        return {
+            key: value for section in config.values() for key, value in section.items()
+        }
+
+    try:
+        juju.config("landscape-server", values=oidc_config)
+        juju.wait(all_landscape_active, timeout=300)
+
+        assert settings()["oidc_issuer"] == oidc_config["oidc_issuer"]
+
+        juju.config("landscape-server", reset=list(oidc_config))
+        juju.wait(all_landscape_active, timeout=300)
+
+        assert not [key for key in settings() if key.startswith("oidc")]
+    finally:
+        juju.config("landscape-server", reset=list(oidc_config))
+        juju.wait(all_landscape_active, timeout=300)
 
 
 def test_outbox_landscape_conf_connection(juju: jubilant.Juju, bundle: None):
@@ -955,6 +999,26 @@ def test_cos_agent_scrape_jobs(juju: jubilant.Juju, bundle: None):
     assert expected_services == actual_services, (
         f"Missing services: {expected_services - actual_services}"
     )
+
+
+def test_cos_agent_alert_rules(juju: jubilant.Juju, bundle: None):
+    """The cos-agent relation publishes the Landscape service alert rules."""
+    if not has_cos_agent(juju):
+        pytest.skip("No cos-agent relation")
+
+    config = get_cos_agent_config(juju)
+    alert_names = {
+        rule["alert"]
+        for group in config["metrics_alert_rules"]["groups"]
+        for rule in group["rules"]
+    }
+    expected = {
+        rule["alert"]
+        for path in Path("src/prometheus_alert_rules").glob("*.yaml")
+        for group in yaml.safe_load(path.read_text())["groups"]
+        for rule in group["rules"]
+    }
+    assert expected <= alert_names, f"Missing alerts: {expected - alert_names}"
 
 
 def test_cos_agent_dashboards_present(

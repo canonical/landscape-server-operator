@@ -4,6 +4,7 @@ include terraform/product/Makefile
 DIR_NAME := $(notdir $(shell pwd))
 BUNDLE_PATH ?= ./bundle-examples/bundle.yaml
 PLATFORM ?= ubuntu@24.04:amd64
+PROMETHEUS_IMAGE ?= prom/prometheus:latest
 MODEL_NAME ?= $(DIR_NAME)-build
 CLEAN_PLATFORM := $(subst :,-,$(PLATFORM))
 SKIP_BUILD ?= false
@@ -14,6 +15,12 @@ SKIP_ADD_MODEL ?= false
 .PHONY: test
 test:
 	uv run pytest --tb native tests/unit
+
+.PHONY: alert-test
+alert-test:
+	docker run --rm -v "$(CURDIR):/work:ro" -w /work/tests/alerts \
+		--entrypoint promtool $(PROMETHEUS_IMAGE) \
+		test rules test_landscape_rules.yaml
 
 .PHONY: integration-test
 integration-test:

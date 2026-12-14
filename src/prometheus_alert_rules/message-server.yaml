@@ -1,0 +1,57 @@
+groups:
+  - name: message-server
+    rules:
+      - alert: LandscapeMessageServerDroppingMessages
+        expr: |
+          sum by (juju_unit) (
+            rate(landscape_message_server_message_dropped_total[5m])
+          ) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Landscape message-server is dropping messages"
+          description: "{{ $labels.juju_unit }} has continued to drop messages for at least 5 minutes. Inspect message-server logs and client load. LABELS = {{ $labels }}"
+      - alert: LandscapeMessageServerProcessingErrors
+        expr: |
+          sum by (juju_unit, message_type) (
+            rate(landscape_message_server_message_error_total[5m])
+          ) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Landscape message-server is reporting processing errors"
+          description: "{{ $labels.juju_unit }} has continued to report errors for {{ $labels.message_type }} messages for at least 5 minutes. LABELS = {{ $labels }}"
+      - alert: LandscapeMessageServerBacklogNotProcessing
+        expr: |
+          histogram_quantile(0.95, sum by (juju_unit, le) (
+            rate(landscape_message_server_message_remaining_bucket[15m])
+          )) > 50
+          and on (juju_unit)
+          sum by (juju_unit) (
+            rate(landscape_message_server_message_processed_total[15m])
+          ) == 0
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Landscape message-server has a backlog and is not processing messages"
+          description: "{{ $labels.juju_unit }} has a p95 backlog above 50 messages with no processed messages for at least 15 minutes. LABELS = {{ $labels }}"
+      - alert: LandscapeMessageServerBacklogGrowing
+        expr: |
+          histogram_quantile(0.95, sum by (juju_unit, le) (
+            rate(landscape_message_server_message_remaining_bucket[15m])
+          )) > 50
+          and on (juju_unit)
+          deriv((
+            histogram_quantile(0.95, sum by (juju_unit, le) (
+              rate(landscape_message_server_message_remaining_bucket[15m])
+            ))
+          )[1h:5m]) > 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Landscape message-server backlog is growing"
+          description: "{{ $labels.juju_unit }} has had a growing p95 backlog above 50 messages for at least 30 minutes. LABELS = {{ $labels }}"

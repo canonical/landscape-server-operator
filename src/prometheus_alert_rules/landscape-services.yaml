@@ -1,0 +1,103 @@
+groups:
+  - name: landscape-services
+    rules:
+      - alert: LandscapeHttpServerError
+        expr: |
+          sum by (
+            juju_unit,
+            landscape_service,
+            http_route,
+            http_request_method,
+            http_response_status_code
+          ) (
+            rate({
+              __name__=~"landscape_.+_http_request_total",
+              http_response_status_code=~"5.."
+            }[5m])
+          ) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Landscape service {{ $labels.landscape_service }} is returning HTTP 5xx responses"
+          description: "{{ $labels.juju_unit }} has returned HTTP {{ $labels.http_response_status_code }} responses from {{ $labels.http_route }} for at least 5 minutes. LABELS = {{ $labels }}"
+      - alert: LandscapeAppserverDown
+        expr: up{landscape_service="appserver"} == 0
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Landscape appserver is down on {{ $labels.juju_unit }}"
+          description: "Prometheus has been unable to scrape the appserver on {{ $labels.juju_unit }} for at least 10 minutes. Check the service."
+      - alert: LandscapeAppserverMetricsMissing
+        expr: absent(up{landscape_service="appserver"})
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Landscape appserver metrics are missing"
+          description: "Prometheus has had no appserver scrape target for at least 10 minutes. Check the cos-agent scrape configuration."
+      - alert: LandscapeApiDown
+        expr: up{landscape_service="api"} == 0
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Landscape API is down on {{ $labels.juju_unit }}"
+          description: "Prometheus has been unable to scrape the API on {{ $labels.juju_unit }} for at least 10 minutes. Check the service."
+      - alert: LandscapeApiMetricsMissing
+        expr: absent(up{landscape_service="api"})
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Landscape API metrics are missing"
+          description: "Prometheus has had no API scrape target for at least 10 minutes. Check the cos-agent scrape configuration."
+      - alert: LandscapeMessageServerDown
+        expr: up{landscape_service="message-server"} == 0
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Landscape message-server is down on {{ $labels.juju_unit }}"
+          description: "Prometheus has been unable to scrape the message-server on {{ $labels.juju_unit }} for at least 10 minutes. Check the service."
+      - alert: LandscapeMessageServerMetricsMissing
+        expr: absent(up{landscape_service="message-server"})
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Landscape message-server metrics are missing"
+          description: "Prometheus has had no message-server scrape target for at least 10 minutes. Check the cos-agent scrape configuration."
+      - alert: LandscapePackageUploadDown
+        expr: up{landscape_service="package-upload"} == 0
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Landscape package-upload is down on {{ $labels.juju_unit }}"
+          description: "Prometheus has been unable to scrape package-upload on {{ $labels.juju_unit }} for at least 10 minutes. Check the service."
+      - alert: LandscapePackageUploadMetricsMissing
+        expr: absent(up{landscape_service="package-upload"})
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Landscape package-upload metrics are missing"
+          description: "Prometheus has had no package-upload scrape target for at least 10 minutes. Check the cos-agent scrape configuration."
+      - alert: LandscapePingserverDown
+        expr: up{landscape_service="pingserver"} == 0
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Landscape pingserver is down on {{ $labels.juju_unit }}"
+          description: "Prometheus has been unable to scrape the pingserver on {{ $labels.juju_unit }} for at least 10 minutes. Check the service."
+      - alert: LandscapePingserverMetricsMissing
+        expr: absent(up{landscape_service="pingserver"})
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Landscape pingserver metrics are missing"
+          description: "Prometheus has had no pingserver scrape target for at least 10 minutes. Check the cos-agent scrape configuration."
