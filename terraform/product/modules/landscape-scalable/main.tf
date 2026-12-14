@@ -327,12 +327,12 @@ resource "juju_integration" "landscape_server_grpc_certificates" {
   }
 
   application {
-    name = juju_application.tls_certificates[0].name
+    name = local.tls_certificates_provider_name
   }
 
   depends_on = [module.landscape_server, juju_application.tls_certificates]
 
-  count = local.deploy_tls_certificates && (local.installer_attach_https || local.hostagent_messenger_https) ? 1 : 0
+  count = local.has_tls_certificate_provider && (local.installer_attach_https || local.hostagent_messenger_https) ? 1 : 0
 }
 
 moved {
@@ -344,7 +344,7 @@ moved {
 # trusts the CA that issued them, so offer that CA for its receive-ca-certs endpoint
 resource "juju_offer" "tls_certificates_send_ca_cert" {
   model_uuid       = var.model_uuid
-  application_name = juju_application.tls_certificates[0].name
+  application_name = local.tls_certificates_provider_name
   endpoints        = ["send-ca-cert"]
 
   count = length(juju_integration.landscape_server_grpc_certificates) > 0 && var.haproxy_route_offer_url != null ? 1 : 0
@@ -540,14 +540,17 @@ locals {
   enable_hostagent_messenger = try(var.landscape_server.config["enable_hostagent_messenger"], "false") == "true"
   enable_ubuntu_installer    = try(var.landscape_server.config["enable_ubuntu_installer_attach"], "false") == "true"
 
+  has_tls_certificate_provider   = var.tls_certificates != null || var.tls_certificates_app_name != null
+  tls_certificates_provider_name = local.deploy_tls_certificates ? juju_application.tls_certificates[0].name : var.tls_certificates_app_name
+
   # ubuntu-installer-attach is served over HTTPS only when there is a certificate
   # provider to issue its certificate and the deployed revision supports it
-  installer_attach_https = var.tls_certificates != null && local.enable_ubuntu_installer && try(module.landscape_server.requires.certificates, null) != null
+  installer_attach_https = local.has_tls_certificate_provider && local.enable_ubuntu_installer && try(module.landscape_server.requires.certificates, null) != null
 
   # Newer revisions route hostagent-messenger over HTTPS (haproxy-route
   # interface); older ones route it over haproxy-route-tcp
   hostagent_messenger_route_https = module.landscape_server.has_hostagent_messenger_https
-  hostagent_messenger_https       = var.tls_certificates != null && local.enable_hostagent_messenger && local.hostagent_messenger_route_https
+  hostagent_messenger_https       = local.has_tls_certificate_provider && local.enable_hostagent_messenger && local.hostagent_messenger_route_https
 
   # Revisions without a certificates endpoint expose the installer-attach endpoint
   # as haproxy-route-tcp; newer ones expose haproxy-route, which cannot connect to it
@@ -622,12 +625,12 @@ resource "juju_integration" "haproxy_certificates" {
   }
 
   application {
-    name = juju_application.tls_certificates[0].name
+    name = local.tls_certificates_provider_name
   }
 
   depends_on = [module.haproxy, juju_application.tls_certificates]
 
-  count = var.tls_certificates != null && var.haproxy != null && var.haproxy_route_offer_url == null && local.has_haproxy_route ? 1 : 0
+  count = local.has_tls_certificate_provider && var.haproxy != null && var.haproxy_route_offer_url == null && local.has_haproxy_route ? 1 : 0
 }
 
 resource "juju_integration" "haproxy_receive_ca_certs" {
@@ -639,12 +642,12 @@ resource "juju_integration" "haproxy_receive_ca_certs" {
   }
 
   application {
-    name = juju_application.tls_certificates[0].name
+    name = local.tls_certificates_provider_name
   }
 
   depends_on = [module.haproxy, juju_application.tls_certificates]
 
-  count = var.tls_certificates != null && var.haproxy != null && var.haproxy_route_offer_url == null && local.has_haproxy_route ? 1 : 0
+  count = local.has_tls_certificate_provider && var.haproxy != null && var.haproxy_route_offer_url == null && local.has_haproxy_route ? 1 : 0
 }
 
 resource "juju_application" "pgbouncer_debarchive" {
@@ -915,12 +918,12 @@ resource "juju_integration" "landscape_task_handler_certificates" {
   }
 
   application {
-    name = juju_application.tls_certificates[0].name
+    name = local.tls_certificates_provider_name
   }
 
   depends_on = [juju_application.landscape_task_handler, juju_application.tls_certificates]
 
-  count = local.deploy_task_handler && var.tls_certificates != null ? 1 : 0
+  count = local.deploy_task_handler && local.has_tls_certificate_provider ? 1 : 0
 }
 
 resource "juju_integration" "landscape_task_handler_grpc_haproxy_route_in_model" {
