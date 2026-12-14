@@ -1519,21 +1519,12 @@ class LandscapeServerCharm(CharmBase):
             enabled.extend(
                 service for service in SNAP_TIMER_SERVICES if service in available
             )
-            if "package-upload" in available:
-                enabled.append("package-upload")
-            else:
-                logger.warning(
-                    "The landscape-server snap does not provide package-upload; "
-                    "the /upload endpoint will be unavailable"
-                )
         else:
-            disabled.extend(
-                [
-                    daemon
-                    for daemon in ("package-search", "package-upload")
-                    if daemon in available
-                ]
-            )
+            disabled.append("package-search")
+
+        if "package-upload" in available:
+            disabled.append("package-upload")
+        if not self.unit.is_leader():
             disabled.extend(SNAP_TIMER_SERVICES)
 
         if self.charm_config.enable_hostagent_messenger:
