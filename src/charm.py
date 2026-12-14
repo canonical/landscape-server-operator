@@ -308,7 +308,6 @@ METRIC_INSTRUMENTED_SERVICE_PORTS = [
     ("pingserver", 8070),
     ("message-server", 8090),
     ("api", 9080),
-    ("package-upload", 9100),
     ("package-search", 9099),
 ]
 """
@@ -669,11 +668,6 @@ class LandscapeServerCharm(CharmBase):
                 ],
             }
             for service, port in METRIC_INSTRUMENTED_SERVICE_PORTS
-            if (
-                not self._install_source_is_snap
-                or service != "package-upload"
-                or self._snap_daemon_name("landscape-package-upload") is not None
-            )
         ]
 
     def _on_config_changed(self, _) -> None:

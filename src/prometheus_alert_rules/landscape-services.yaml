@@ -69,22 +69,6 @@ groups:
         annotations:
           summary: "Landscape message-server metrics are missing"
           description: "Prometheus has had no message-server scrape target for at least 10 minutes. Check the cos-agent scrape configuration."
-      - alert: LandscapePackageUploadDown
-        expr: up{landscape_service="package-upload"} == 0
-        for: 10m
-        labels:
-          severity: critical
-        annotations:
-          summary: "Landscape package-upload is down on {{ $labels.juju_unit }}"
-          description: "Prometheus has been unable to scrape package-upload on {{ $labels.juju_unit }} for at least 10 minutes. Check the service."
-      - alert: LandscapePackageUploadMetricsMissing
-        expr: absent(up{landscape_service="package-upload"})
-        for: 10m
-        labels:
-          severity: critical
-        annotations:
-          summary: "Landscape package-upload metrics are missing"
-          description: "Prometheus has had no package-upload scrape target for at least 10 minutes. Check the cos-agent scrape configuration."
       - alert: LandscapePingserverDown
         expr: up{landscape_service="pingserver"} == 0
         for: 10m
