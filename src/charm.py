@@ -21,6 +21,7 @@ from pathlib import Path
 import shutil
 import subprocess
 from subprocess import CalledProcessError, check_call
+import time
 from typing import List
 from urllib.parse import urlparse
 
@@ -195,6 +196,17 @@ LANDSCAPE_PACKAGES = (
     "landscape-common",
 )
 LANDSCAPE_OUTBOX_SNAP = "landscape-outbox"
+# The snap's daemon unit is namespaced; `systemctl` resolves the bare snap name
+# to a nonexistent landscape-outbox.service, so always use the full unit name.
+LANDSCAPE_OUTBOX_SERVICE = "snap.landscape-outbox.outbox.service"
+# A restart bound and a polling window: `snap restart` only reports that
+# systemd accepted the job, so the charm has to watch the service itself.
+OUTBOX_RESTART_TIMEOUT_SECONDS = 120
+OUTBOX_RESTART_GRACE_SECONDS = 10
+OUTBOX_POLL_INTERVAL_SECONDS = 1
+OUTBOX_STABLE_POLLS = 2
+OUTBOX_SYSTEMCTL_TIMEOUT_SECONDS = 10
+OUTBOX_MAX_START_ATTEMPTS = 5
 DEFAULT_OUTBOX_SNAP_CHANNEL = "latest/stable"
 LANDSCAPE_UBUNTU_INSTALLER_ATTACH = "landscape-ubuntu-installer-attach"
 UBUNTU_INSTALLER_ATTACH_EXTERNAL_PORT = 50051
@@ -520,6 +532,7 @@ class LandscapeServerCharm(CharmBase):
         self._stored.set_default(leader_ip="")
         self._stored.set_default(running=False)
         self._stored.set_default(paused=False)
+        self._stored.set_default(outbox_start_attempts=0)
 
         self._stored.set_default(account_bootstrapped=False)
         self._stored.set_default(secret_token=None)
@@ -1483,13 +1496,129 @@ class LandscapeServerCharm(CharmBase):
                 self._start_snap_services()
             else:
                 check_call([LSCTL, "restart"], env=get_modified_env_vars())
-            check_call(["snap", "restart", LANDSCAPE_OUTBOX_SNAP])
-            self.unit.status = ActiveStatus("Unit is ready")
-            return True
         except (CalledProcessError, snap.SnapError) as e:
             logger.error("Starting services failed: %s", e)
             self.unit.status = BlockedStatus("Failed to start services")
             return False
+
+        if not self._start_outbox():
+            return False
+
+        self.unit.status = ActiveStatus("Unit is ready")
+        return True
+
+    def _start_outbox(self) -> bool:
+        """Restart the outbox snap and wait for its service to stay up.
+
+        A successful restart only means systemd accepted the job: the unit is
+        ``Type=simple``, so there is no readiness signal, and a service that
+        exits a second later still looks active at that moment. Poll the
+        service instead, which also turns a slow start into a wait rather than
+        a failure.
+
+        Returns True only once the service has been observed running across
+        several consecutive polls.
+        """
+        restart_ok = True
+        try:
+            check_call(
+                ["snap", "restart", LANDSCAPE_OUTBOX_SNAP],
+                timeout=OUTBOX_RESTART_TIMEOUT_SECONDS,
+            )
+        except (
+            CalledProcessError,
+            snap.SnapError,
+            subprocess.TimeoutExpired,
+        ) as e:
+            # Not judged on its own: systemd's Restart=always may still be
+            # bringing the service up, so fall through to the poll.
+            logger.warning("Restarting %s failed: %s", LANDSCAPE_OUTBOX_SNAP, e)
+            restart_ok = False
+
+        timeout = (
+            OUTBOX_RESTART_TIMEOUT_SECONDS
+            if restart_ok
+            else OUTBOX_RESTART_GRACE_SECONDS
+        )
+        if self._wait_for_outbox(timeout):
+            self._stored.outbox_start_attempts = 0
+            logger.info("%s is running", LANDSCAPE_OUTBOX_SNAP)
+            return True
+
+        self._stored.outbox_start_attempts += 1
+        attempts = self._stored.outbox_start_attempts
+        evidence = self._outbox_failure_evidence()
+        logger.error(
+            "%s is not running after start attempt %s (%s)",
+            LANDSCAPE_OUTBOX_SNAP,
+            attempts,
+            evidence,
+        )
+        # Deliberately not BlockedStatus: _update_ready_status() returns early
+        # for blocked units, which would stop the charm ever retrying this.
+        if attempts >= OUTBOX_MAX_START_ATTEMPTS:
+            self.unit.status = BlockedStatus(
+                f"{LANDSCAPE_OUTBOX_SNAP} failed to start after {attempts} "
+                f"attempts ({evidence})"
+            )
+        else:
+            self.unit.status = WaitingStatus(
+                f"Waiting for {LANDSCAPE_OUTBOX_SNAP} to start ({evidence}, "
+                f"attempt {attempts})"
+            )
+        return False
+
+    def _wait_for_outbox(self, timeout: float) -> bool:
+        """Return True once the outbox service stays running for a few polls."""
+        deadline = time.monotonic() + timeout
+        consecutive = 0
+        while time.monotonic() < deadline:
+            if service_running(LANDSCAPE_OUTBOX_SERVICE):
+                consecutive += 1
+                if consecutive >= OUTBOX_STABLE_POLLS:
+                    return True
+            else:
+                consecutive = 0
+            time.sleep(OUTBOX_POLL_INTERVAL_SECONDS)
+        return False
+
+    @staticmethod
+    def _outbox_failure_evidence() -> str:
+        """Summarise the outbox service state, for the status message and logs."""
+        try:
+            out = subprocess.run(
+                [
+                    "systemctl",
+                    "show",
+                    "-p",
+                    "ActiveState",
+                    "-p",
+                    "Result",
+                    "-p",
+                    "ExecMainStatus",
+                    LANDSCAPE_OUTBOX_SERVICE,
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=OUTBOX_SYSTEMCTL_TIMEOUT_SECONDS,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return "state unknown"
+
+        values = {}
+        for line in out.stdout.splitlines():
+            key, _, value = line.partition("=")
+            values[key] = value.strip()
+
+        details = [values.get("ActiveState") or "unknown"]
+        result = values.get("Result", "")
+        if result and result != "success":
+            details.append(result)
+        exit_status = values.get("ExecMainStatus", "")
+        if exit_status and exit_status != "0":
+            details.append(f"exit status {exit_status}")
+        return ", ".join(details)
 
     def _start_snap_services(self) -> None:
         """Enable the snap daemons appropriate for this unit."""
