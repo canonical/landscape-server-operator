@@ -45,8 +45,8 @@ from ops.testing import (
     TCPPort,
 )
 import pytest
-import yaml
 from scenario.errors import UncaughtCharmError
+import yaml
 
 from charm import (
     AUTOREGISTRATION_SCRIPT,
