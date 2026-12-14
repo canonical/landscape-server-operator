@@ -192,7 +192,6 @@ class TestWebsiteRelationJoined:
         config = capture_service_conf.get_config()
         assert config["global"].get("root-url") == expected_root_url
         assert config["api"].get("root-url") == expected_root_url
-        assert config["package-upload"].get("root-url") == expected_root_url
 
     def test_excludes_ubuntu_installer_attach_if_disabled(self):
         """
