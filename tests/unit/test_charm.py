@@ -3527,6 +3527,17 @@ class TestOnUpgradeCharm:
 
         assert mock_provide.call_count >= 1
 
+    def test_upgrade_charm_closes_package_upload_port(self, haproxy_route_state):
+        context = Context(LandscapeServerCharm)
+        state = State(
+            **haproxy_route_state,
+            opened_ports={TCPPort(port=9100, protocol="tcp")},
+        )
+
+        state_out = context.run(context.on.upgrade_charm(), state)
+
+        assert TCPPort(port=9100, protocol="tcp") not in state_out.opened_ports
+
     def test_upgrade_charm_refreshes_nrpe_checks(self, haproxy_route_state):
         context = Context(LandscapeServerCharm)
         nrpe = SubordinateRelation("nrpe-external-master")

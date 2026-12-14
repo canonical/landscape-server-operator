@@ -1037,6 +1037,7 @@ class LandscapeServerCharm(CharmBase):
             self._update_haproxy_connection(relation)
         for relation in self.model.relations.get("nrpe-external-master", []):
             self._update_nrpe_checks(relation)
+        self._set_ports()
         self._provide_all_haproxy_route_requirements()
         # Last, so a failure still lets the other upgrade steps complete before the
         # hook fails and is retried.
