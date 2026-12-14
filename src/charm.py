@@ -664,11 +664,6 @@ class LandscapeServerCharm(CharmBase):
                 ],
             }
             for service, port in METRIC_INSTRUMENTED_SERVICE_PORTS
-            if (
-                not self._install_source_is_snap
-                or service != "package-upload"
-                or self._snap_daemon_name("landscape-package-upload") is not None
-            )
         ]
 
     def _on_config_changed(self, _) -> None:
