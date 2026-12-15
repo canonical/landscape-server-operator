@@ -65,11 +65,6 @@ run "requires_relations" {
   }
 
   assert {
-    condition     = output.requires.smtp == "smtp"
-    error_message = "Should require smtp relation"
-  }
-
-  assert {
     condition     = output.requires.amqp == "amqp"
     error_message = "Should require the amqp relation"
   }
@@ -80,8 +75,8 @@ run "requires_relations" {
   }
 
   assert {
-    condition     = output.requires.website == "website"
-    error_message = "Should require the website relation"
+    condition     = !contains(keys(output.requires), "website")
+    error_message = "Should not require the website relation; it is a provided endpoint"
   }
 
   assert {

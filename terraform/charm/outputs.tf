@@ -23,9 +23,7 @@ output "requires" {
   description = "Map of integration endpoints this charm requires."
   value = {
     application_dashboard = "application-dashboard"
-    smtp                  = "smtp"
     amqp                  = "amqp"
     db                    = "db"
-    website               = "website"
   }
 }
