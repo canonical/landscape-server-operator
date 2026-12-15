@@ -3566,15 +3566,53 @@ class TestOnUpgradeCharm:
         listing = Mock(stdout=unit_files)
 
         with (
-            patch("charm.subprocess.run", return_value=listing),
+            patch("charm.subprocess.run", return_value=listing) as mock_run,
+            patch("charm.check_call") as mock_mask,
             patch("charm.service_stop") as mock_stop,
             patch("charm.service_disable") as mock_disable,
         ):
             context.run(context.on.upgrade_charm(), state)
 
+        mock_run.assert_called_once_with(
+            [
+                "systemctl",
+                "list-unit-files",
+                "--no-legend",
+                "landscape-package-upload.service",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
         expected = [call("landscape-package-upload")] if expect_disabled else []
+        expected_mask = (
+            [call(["systemctl", "mask", "landscape-package-upload.service"])]
+            if expect_disabled
+            else []
+        )
+        assert mock_mask.call_args_list == expected_mask
         assert mock_stop.call_args_list == expected
         assert mock_disable.call_args_list == expected
+
+    def test_upgrade_charm_fails_when_package_upload_listing_fails(
+        self, haproxy_route_state
+    ):
+        context = Context(LandscapeServerCharm)
+        state = State(**haproxy_route_state)
+
+        with (
+            patch(
+                "charm.subprocess.run",
+                side_effect=CalledProcessError(1, "systemctl list-unit-files"),
+            ),
+            patch("charm.service_stop") as mock_stop,
+            patch("charm.service_disable") as mock_disable,
+            pytest.raises(UncaughtCharmError),
+        ):
+            context.run(context.on.upgrade_charm(), state)
+
+        mock_stop.assert_not_called()
+        mock_disable.assert_not_called()
 
     def test_upgrade_charm_disables_even_if_stop_fails_then_fails_hook(
         self, haproxy_route_state, caplog
@@ -3585,6 +3623,7 @@ class TestOnUpgradeCharm:
 
         with (
             patch("charm.subprocess.run", return_value=listing),
+            patch("charm.check_call"),
             patch("charm.service_stop", side_effect=SystemdError("stop failed")),
             patch("charm.service_disable") as mock_disable,
             pytest.raises(UncaughtCharmError),
@@ -3604,6 +3643,7 @@ class TestOnUpgradeCharm:
 
         with (
             patch("charm.subprocess.run", return_value=listing),
+            patch("charm.check_call"),
             patch("charm.service_stop", side_effect=SystemdError("stop failed")),
             patch("charm.service_disable"),
             patch.object(

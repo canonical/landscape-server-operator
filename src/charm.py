@@ -1086,11 +1086,12 @@ class LandscapeServerCharm(CharmBase):
 
     def _disable_package_upload_service(self) -> None:
         """
-        Stop and disable the removed package-upload service if it is installed.
+        Mask, stop and disable the removed package-upload service if it is installed.
 
-        The unit may no longer be shipped, so its absence is expected and silent. Both
-        steps are attempted and any failure is re-raised, because nothing else manages
-        this service and only a failed hook gets retried.
+        Masking prevents older landscape-server.target units from restarting the
+        service. The unit may no longer be shipped, so its absence is expected and
+        silent. All cleanup steps are attempted and any failure is re-raised, because
+        nothing else manages this service and only a failed hook gets retried.
         """
         listing = subprocess.run(
             [
@@ -1101,15 +1102,24 @@ class LandscapeServerCharm(CharmBase):
             ],
             capture_output=True,
             text=True,
+            check=True,
         )
         if not listing.stdout.strip():
             return
 
         errors = []
-        for verb, action in (("stop", service_stop), ("disable", service_disable)):
+        actions = (
+            (
+                "mask",
+                lambda service: check_call(["systemctl", "mask", f"{service}.service"]),
+            ),
+            ("stop", service_stop),
+            ("disable", service_disable),
+        )
+        for verb, action in actions:
             try:
                 action(PACKAGE_UPLOAD_SERVICE)
-            except SystemdError as e:
+            except (SystemdError, CalledProcessError) as e:
                 logger.error("Failed to %s %s: %s", verb, PACKAGE_UPLOAD_SERVICE, e)
                 errors.append(e)
 
