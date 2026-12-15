@@ -30,10 +30,6 @@ def mock_configure_ubuntu_installer_attach(monkeypatch):
     )
 
 
-def _services_called(mock):
-    return [c.kwargs.get("service", "") for c in mock.call_args_list]
-
-
 def _calls_for(mock, service_fragment):
     return [
         c
@@ -121,15 +117,13 @@ class TestRedirectHttps:
         assert mock.called
         for c in mock.call_args_list:
             service = c.kwargs.get("service", "")
-            if "pingserver" in service or "repository" in service:
+            if "pingserver" in service:
                 continue
             assert c.kwargs.get("allow_http") is True, (
                 f"Expected allow_http=True for {service}"
             )
 
-    def test_redirect_https_default_only_ping_repository_message_allow_http(
-        self, replicas_network_state
-    ):
+    def test_redirect_https_default_only_ping_allows_http(self, replicas_network_state):
         context = Context(LandscapeServerCharm)
         state = State(config={"redirect_https": "default"}, **replicas_network_state)
         mock = _run_provide(context, state)
@@ -137,7 +131,7 @@ class TestRedirectHttps:
         for c in mock.call_args_list:
             service = c.kwargs.get("service", "")
             allow_http = c.kwargs.get("allow_http", False)
-            if "pingserver" in service or "repository" in service:
+            if "pingserver" in service:
                 assert allow_http, f"Expected allow_http=True for {service}"
             else:
                 assert not allow_http, f"Expected allow_http=False for {service}"
@@ -173,27 +167,38 @@ class TestLeaderRoutes:
         assert "/message-system" in deny_paths
         assert "/attachment" in deny_paths
 
-    def test_repository_route_published_by_all_units(self, replicas_network_state):
+    def test_unused_routes_withdrawn(self, replicas_network_state):
         context = Context(LandscapeServerCharm)
-        state = State(leader=False, **replicas_network_state)
-        mock = _run_provide(context, state)
-        assert any("repository" in s for s in _services_called(mock))
+        routes = [
+            Relation(
+                endpoint=f"{route}-haproxy-route",
+                interface="haproxy-route",
+                local_app_data={"service": f'"landscape-{route}"'},
+                local_unit_data={"address": '"10.0.0.1"'},
+            )
+            for route in ("package-upload", "repository")
+        ]
+        state = State(
+            leader=True,
+            **{
+                **replicas_network_state,
+                "relations": [
+                    *replicas_network_state.get("relations", []),
+                    *routes,
+                ],
+            },
+        )
+        with patch(PATCH_PROVIDE) as mock_provide:
+            with context(context.on.config_changed(), state) as manager:
+                manager.charm._stored.leader_ip = LEADER_IP
+                manager.charm._provide_all_haproxy_route_requirements()
+                result = manager.run()
 
-    def test_all_units_publish_package_upload_route(self, replicas_network_state):
-        context = Context(LandscapeServerCharm)
-        state = State(leader=False, **replicas_network_state)
-        mock = _run_provide(context, state)
-        assert any("package-upload" in s for s in _services_called(mock))
-
-    def test_package_upload_has_health_checks(self, replicas_network_state):
-        context = Context(LandscapeServerCharm)
-        state = State(**replicas_network_state)
-        mock = _run_provide(context, state)
-        calls = _calls_for(mock, "package-upload")
-        assert calls
-        assert calls[0].kwargs.get("check_interval") == 2
-        assert calls[0].kwargs.get("check_rise") == 2
-        assert calls[0].kwargs.get("check_fall") == 3
+        for route_name, route in zip(("package-upload", "repository"), routes):
+            assert _calls_for(mock_provide, route_name) == []
+            cleared = result.get_relation(route.id)
+            assert cleared.local_app_data == {}
+            assert cleared.local_unit_data == {}
 
 
 class TestHostname:
@@ -228,8 +233,6 @@ HTTP_ROUTES = (
     "pingserver",
     "message-server",
     "api",
-    "package-upload",
-    "repository",
 )
 
 
@@ -389,21 +392,6 @@ class TestHealthChecks:
         calls = _calls_for(mock, "api")
         assert calls[0].kwargs.get("check_path") == "/api/about"
 
-    def test_package_upload_check_path(self, replicas_network_state):
-        context = Context(LandscapeServerCharm)
-        state = State(**replicas_network_state)
-        mock = _run_provide(context, state)
-        calls = _calls_for(mock, "package-upload")
-        assert calls[0].kwargs.get("check_path") == "/upload"
-
-    def test_repository_has_no_health_check(self, replicas_network_state):
-        context = Context(LandscapeServerCharm)
-        state = State(**replicas_network_state)
-        mock = _run_provide(context, state)
-        calls = _calls_for(mock, "repository")
-        assert "check_path" not in calls[0].kwargs
-        assert "check_interval" not in calls[0].kwargs
-
     def test_appserver_has_health_check_timing(self, replicas_network_state):
         context = Context(LandscapeServerCharm)
         state = State(**replicas_network_state)
@@ -446,8 +434,6 @@ HAPROXY_SERVICES = [
     ("pingserver", "pingserver"),
     ("message_server", "message-server"),
     ("api", "api"),
-    ("package_upload", "package-upload"),
-    ("repository", "repository"),
 ]
 
 

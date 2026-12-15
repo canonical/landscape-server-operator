@@ -73,16 +73,21 @@ locals {
   legacy_haproxy_channel_tracks = ["latest", "24.04"]
   legacy_haproxy_channel        = contains(local.legacy_haproxy_channel_tracks, local.channel_track)
   has_modern_haproxy_interface  = !local.legacy_haproxy_channel && local.charm_revision >= local.haproxy_updated_rev
-  haproxy_relations = local.has_modern_haproxy_interface ? {
+  # Landscape 26.04 replaced reprepro with debarchive. Older charm revisions
+  # still publish the package-upload and repository routes and need their relations.
+  reprepro_routes_removed_rev = 711
+  has_reprepro_haproxy_routes = local.has_modern_haproxy_interface && local.charm_revision < local.reprepro_routes_removed_rev
+  haproxy_relations = local.has_modern_haproxy_interface ? merge({
     appserver_haproxy_route               = "appserver-haproxy-route"
     pingserver_haproxy_route              = "pingserver-haproxy-route"
     message_server_haproxy_route          = "message-server-haproxy-route"
     api_haproxy_route                     = "api-haproxy-route"
-    package_upload_haproxy_route          = "package-upload-haproxy-route"
-    repository_haproxy_route              = "repository-haproxy-route"
     hostagent_messenger_haproxy_route     = "hostagent-messenger-haproxy-route"
     ubuntu_installer_attach_haproxy_route = "ubuntu-installer-attach-haproxy-route"
-  } : { website = "website" }
+    }, local.has_reprepro_haproxy_routes ? {
+    package_upload_haproxy_route = "package-upload-haproxy-route"
+    repository_haproxy_route     = "repository-haproxy-route"
+  } : {}) : { website = "website" }
 
   # Earlier revisions expose these gRPC endpoints as haproxy-route-tcp, and
   # revisions before 595 have no certificates endpoint.

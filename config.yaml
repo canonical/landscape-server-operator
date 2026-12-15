@@ -71,9 +71,9 @@ options:
       Wildcards are allowed as the leftmost label, for example
       "*.landscape.example.com,landscape-alt.example.com". The hostnames are
       added to the HTTP haproxy-route routes (appserver, pingserver,
-      message-server, API, package upload and repository) and only take
-      effect when `root_url` has a domain name. The gRPC routes are not
-      affected. An invalid entry puts the unit in the blocked status.
+      message-server, and API) and only take effect when `root_url` has a domain name.
+      The gRPC routes are not affected. An invalid entry puts the unit in the blocked
+      status.
   system_email:
     type: string
     default:
@@ -254,9 +254,9 @@ options:
     default: default
     description: |
       Redirect HTTP requests to HTTPS. May be one of {default|all|none}. The 'default'
-      option will redirect all HTTP traffic except for /ping and /repository. If an
-      invalid value is provided, the charm will remain in the maintenance status
-      until a valid value is given.
+      option will redirect all HTTP traffic except for /ping. If an invalid value is
+      provided, the charm will remain in the maintenance status until a valid value
+      is given.
   enable_hostagent_messenger:
     type: boolean
     default: false
@@ -365,27 +365,6 @@ options:
     default: 3
     description: |
       Number of failed checks before an api backend is considered down.
-  haproxy_package_upload_health_check_path:
-    type: string
-    default: /upload
-    description: |
-      Path HAProxy requests when health checking the package-upload backend.
-      Leave empty to disable the health check for this route.
-  haproxy_package_upload_health_check_interval:
-    type: int
-    default: 2
-    description: |
-      Seconds between package-upload backend health checks.
-  haproxy_package_upload_health_check_rise:
-    type: int
-    default: 2
-    description: |
-      Number of successful checks before the package-upload backend is considered up.
-  haproxy_package_upload_health_check_fall:
-    type: int
-    default: 3
-    description: |
-      Number of failed checks before the package-upload backend is considered down.
   haproxy_repository_health_check_path:
     type: string
     default:
@@ -468,21 +447,6 @@ options:
     default: 60
     description: |
       Seconds HAProxy can wait for an api backend to respond.
-  haproxy_package_upload_connect_timeout:
-    type: int
-    default: 60
-    description: |
-      Seconds HAProxy can wait to connect to the package-upload backend.
-  haproxy_package_upload_queue_timeout:
-    type: int
-    default: 60
-    description: |
-      Seconds a request can wait in the HAProxy queue for the package-upload backend.
-  haproxy_package_upload_server_timeout:
-    type: int
-    default: 60
-    description: |
-      Seconds HAProxy can wait for the package-upload backend to respond.
   haproxy_repository_connect_timeout:
     type: int
     default: 60
@@ -518,11 +482,6 @@ options:
     default: 9080
     description: |
       Base port for api service workers to use on each unit.
-  package_upload_base_port:
-    type: int
-    default: 9100
-    description: |
-      Base port for package-upload service workers to use on the leader unit.
   hostagent_server_base_port:
     type: int
     default: 50052

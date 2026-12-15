@@ -34,11 +34,13 @@ from charmlibs.interfaces.tls_certificates import (
 )
 from charmlibs.passwd import group_exists, user_exists
 from charmlibs.systemd import (
+    service_disable,
     service_pause,
     service_reload,
     service_restart,
     service_resume,
     service_running,
+    service_stop,
     SystemdError,
 )
 from charms.data_platform_libs.v0.data_interfaces import (
@@ -233,10 +235,8 @@ DEFAULT_SERVICES = (
     "landscape-hostagent-messenger",
     "landscape-hostagent-consumer",
 )
-LEADER_SERVICES = (
-    "landscape-package-search",
-    "landscape-package-upload",
-)
+PACKAGE_UPLOAD_SERVICE = "landscape-package-upload"
+LEADER_SERVICES = ("landscape-package-search",)
 
 SNAP_CORE_SERVICES = (
     "api",
@@ -320,7 +320,6 @@ METRIC_INSTRUMENTED_SERVICE_PORTS = [
     ("pingserver", 8070),
     ("message-server", 8090),
     ("api", 9080),
-    ("package-upload", 9100),
     ("package-search", 9099),
 ]
 """
@@ -579,9 +578,6 @@ class LandscapeServerCharm(CharmBase):
         self.api_haproxy_route = HaproxyRouteRequirer(
             self, relation_name="api-haproxy-route"
         )
-        self.package_upload_haproxy_route = HaproxyRouteRequirer(
-            self, relation_name="package-upload-haproxy-route"
-        )
         self.repository_haproxy_route = HaproxyRouteRequirer(
             self, relation_name="repository-haproxy-route"
         )
@@ -615,7 +611,6 @@ class LandscapeServerCharm(CharmBase):
             "pingserver_haproxy_route",
             "message_server_haproxy_route",
             "api_haproxy_route",
-            "package_upload_haproxy_route",
             "hostagent_messenger_haproxy_route",
             "ubuntu_installer_attach_haproxy_route",
             "repository_haproxy_route",
@@ -681,11 +676,6 @@ class LandscapeServerCharm(CharmBase):
                 ],
             }
             for service, port in METRIC_INSTRUMENTED_SERVICE_PORTS
-            if (
-                not self._install_source_is_snap
-                or service != "package-upload"
-                or self._snap_daemon_name("landscape-package-upload") is not None
-            )
         ]
 
     def _on_config_changed(self, _) -> None:
@@ -773,7 +763,6 @@ class LandscapeServerCharm(CharmBase):
         if root_url := self.charm_config.root_url:
             service_conf_updates["global"] = {"root-url": root_url}
             service_conf_updates["api"]["root-url"] = root_url
-            service_conf_updates["package-upload"] = {"root-url": root_url}
 
         service_conf_updates["landscape"]["base_port"] = str(
             self.charm_config.appserver_base_port
@@ -785,9 +774,6 @@ class LandscapeServerCharm(CharmBase):
             self.charm_config.message_server_base_port
         )
         service_conf_updates["api"]["base_port"] = str(self.charm_config.api_base_port)
-        service_conf_updates.setdefault("package-upload", {})["base_port"] = str(
-            self.charm_config.package_upload_base_port
-        )
         service_conf_updates[HOSTAGENT_SERVER_SECTION] = {
             "base_port": str(self.charm_config.hostagent_server_base_port)
         }
@@ -896,12 +882,6 @@ class LandscapeServerCharm(CharmBase):
                 Port("tcp", self.charm_config.message_server_base_port + i),
                 Port("tcp", self.charm_config.api_base_port + i),
             ]
-
-        if self.unit.is_leader() and (
-            not self._install_source_is_snap
-            or self._snap_daemon_name("landscape-package-upload") is not None
-        ):
-            ports.append(Port("tcp", self.charm_config.package_upload_base_port))
 
         if self.charm_config.enable_hostagent_messenger:
             ports.append(Port("tcp", self.charm_config.hostagent_server_base_port))
@@ -1065,7 +1045,15 @@ class LandscapeServerCharm(CharmBase):
                     "Failed to refresh landscape-server snap"
                 )
                 return
+        for relation in self.model.relations.get("website", []):
+            self._update_haproxy_connection(relation)
+        for relation in self.model.relations.get("nrpe-external-master", []):
+            self._update_nrpe_checks(relation)
+        self._set_ports()
         self._provide_all_haproxy_route_requirements()
+        # Last, so a failure still lets the other upgrade steps complete before the
+        # hook fails and is retried.
+        self._disable_package_upload_service()
 
     def _landscape_command(self, command: list[str]) -> list[str]:
         """Wrap an administrative command for the active install source."""
@@ -1107,6 +1095,48 @@ class LandscapeServerCharm(CharmBase):
         if self._install_source_is_snap:
             return "/opt/canonical/landscape/update-wsl-distributions"
         return UPDATE_WSL_DISTRIBUTIONS_SCRIPT
+
+    def _disable_package_upload_service(self) -> None:
+        """
+        Mask, stop and disable the removed package-upload service if it is installed.
+
+        Masking prevents older landscape-server.target units from restarting the
+        service. The unit may no longer be shipped, so its absence is expected and
+        silent. All cleanup steps are attempted and any failure is re-raised, because
+        nothing else manages this service and only a failed hook gets retried.
+        """
+        listing = subprocess.run(
+            [
+                "systemctl",
+                "list-unit-files",
+                "--no-legend",
+                f"{PACKAGE_UPLOAD_SERVICE}.service",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        if not listing.stdout.strip():
+            return
+
+        errors = []
+        actions = (
+            (
+                "mask",
+                lambda service: check_call(["systemctl", "mask", f"{service}.service"]),
+            ),
+            ("stop", service_stop),
+            ("disable", service_disable),
+        )
+        for verb, action in actions:
+            try:
+                action(PACKAGE_UPLOAD_SERVICE)
+            except (SystemdError, CalledProcessError) as e:
+                logger.error("Failed to %s %s: %s", verb, PACKAGE_UPLOAD_SERVICE, e)
+                errors.append(e)
+
+        if errors:
+            raise errors[0]
 
     def _install_debian_packages_with_recommends(
         self, package_names: list[str]
@@ -1468,8 +1498,6 @@ class LandscapeServerCharm(CharmBase):
         """Start all Landscape Server services, returning True on success."""
         self.unit.status = MaintenanceStatus("Starting services")
         is_leader = self.unit.is_leader()
-        deployment_mode = self.charm_config.deployment_mode
-        is_standalone = deployment_mode == "standalone"
 
         update_default_settings(
             {
@@ -1482,9 +1510,7 @@ class LandscapeServerCharm(CharmBase):
                 "RUN_PINGSERVER": str(self.charm_config.worker_counts),
                 "RUN_CRON": "yes" if is_leader else "no",
                 "RUN_PACKAGESEARCH": "yes" if is_leader else "no",
-                "RUN_PACKAGEUPLOADSERVER": (
-                    "yes" if is_leader and is_standalone else "no"
-                ),
+                "RUN_PACKAGEUPLOADSERVER": "no",
                 "RUN_PPPA_PROXY": "no",
             }
         )
@@ -1632,21 +1658,12 @@ class LandscapeServerCharm(CharmBase):
             enabled.extend(
                 service for service in SNAP_TIMER_SERVICES if service in available
             )
-            if "package-upload" in available:
-                enabled.append("package-upload")
-            else:
-                logger.warning(
-                    "The landscape-server snap does not provide package-upload; "
-                    "the /upload endpoint will be unavailable"
-                )
         else:
-            disabled.extend(
-                [
-                    daemon
-                    for daemon in ("package-search", "package-upload")
-                    if daemon in available
-                ]
-            )
+            disabled.append("package-search")
+
+        if "package-upload" in available:
+            disabled.append("package-upload")
+        if not self.unit.is_leader():
             disabled.extend(SNAP_TIMER_SERVICES)
 
         if self.charm_config.enable_hostagent_messenger:
@@ -2101,7 +2118,6 @@ class LandscapeServerCharm(CharmBase):
                 {
                     "global": {"root-url": url},
                     "api": {"root-url": url},
-                    "package-upload": {"root-url": url},
                 }
             )
 
@@ -2255,7 +2271,7 @@ class LandscapeServerCharm(CharmBase):
         forwarded_proto_https = [("X-Forwarded-Proto", "https")]
         redirect_https = cfg.redirect_https
         # "none" disables HTTPS redirects everywhere; "all" forces them everywhere
-        # including routes that normally allow plain HTTP (ping, repository);
+        # including the ping route that normally allows plain HTTP;
         # "default" uses per-route defaults.
         allow_http_default = redirect_https == "none"
         allow_http_always = redirect_https != "all"
@@ -2342,42 +2358,14 @@ class LandscapeServerCharm(CharmBase):
             hostname=sni,
             additional_hostnames=additional_hostnames,
         )
-        if (
-            self._install_source_is_snap
-            and self._snap_daemon_name("landscape-package-upload") is None
+        # Landscape 26.04 no longer uses the reprepro-based upload and
+        # repository endpoints. Keep the relation endpoints for refresh
+        # compatibility, but withdraw any requirements published by older charms.
+        for relation_name in (
+            "package-upload-haproxy-route",
+            "repository-haproxy-route",
         ):
-            self._clear_route_relation_data("package-upload-haproxy-route")
-        else:
-            self.package_upload_haproxy_route.provide_haproxy_route_requirements(
-                service=f"landscape-package-upload-{model_uuid}",
-                ports=[cfg.package_upload_base_port],
-                paths=["/upload"],
-                protocol="http",
-                **cfg.haproxy_health_checks.package_upload.route_kwargs(),
-                **cfg.haproxy_timeouts.package_upload.route_kwargs(),
-                header_rewrite_expressions=forwarded_proto_https,
-                allow_http=allow_http_default,
-                unit_address=unit_ip,
-                hostname=sni,
-                additional_hostnames=additional_hostnames,
-            )
-        # Repository uses appserver ports and allow_http=True because clients
-        # (e.g. apt) call it over plain HTTP and cannot follow HTTPS redirects.
-        # It has its own route rather than being merged with appserver because
-        # it has different allow_http and deny_paths semantics.
-        self.repository_haproxy_route.provide_haproxy_route_requirements(
-            service=f"landscape-repository-{model_uuid}",
-            ports=appserver_ports,
-            paths=["/repository"],
-            protocol="http",
-            **cfg.haproxy_health_checks.repository.route_kwargs(),
-            **cfg.haproxy_timeouts.repository.route_kwargs(),
-            header_rewrite_expressions=forwarded_proto_https,
-            allow_http=allow_http_always,
-            unit_address=unit_ip,
-            hostname=sni,
-            additional_hostnames=additional_hostnames,
-        )
+            self._clear_route_relation_data(relation_name)
         if self._hostagent_messenger_tls_serving():
             self.hostagent_messenger_haproxy_route.provide_haproxy_route_requirements(
                 service=f"landscape-hostagent-messenger-{model_uuid}",
@@ -2567,12 +2555,14 @@ class LandscapeServerCharm(CharmBase):
     def _update_nrpe_checks(self, relation: Relation):
         logger.debug("Configuring NRPE checks")
 
+        # The removed package-upload check is always cleaned up, since it is no longer
+        # in `LEADER_SERVICES` and would otherwise be left behind on upgraded units.
         if self.unit.is_leader():
             services_to_add = DEFAULT_SERVICES + LEADER_SERVICES
-            services_to_remove = ()
+            services_to_remove = (PACKAGE_UPLOAD_SERVICE,)
         else:
             services_to_add = DEFAULT_SERVICES
-            services_to_remove = LEADER_SERVICES
+            services_to_remove = LEADER_SERVICES + (PACKAGE_UPLOAD_SERVICE,)
 
         if self._install_source_is_snap:
             services_to_add = tuple(
