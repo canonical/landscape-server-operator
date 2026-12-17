@@ -121,6 +121,7 @@ from settings_files import (
     get_postgres_roles,
     grpc_server_tls_settings,
     HOSTAGENT_SERVER_SECTION,
+    LicenseFileReadException,
     merge_service_conf,
     prepend_default_settings,
     read_service_conf,
@@ -364,10 +365,10 @@ def _get_ssl_cert(ssl_cert, ssl_key):
 
     if ssl_cert != "DEFAULT":
         try:
-            ssl_cert = b64decode(ssl_cert)
-            ssl_key = b64decode(ssl_key)
+            ssl_cert = b64decode("".join(ssl_cert.split()), validate=True)
+            ssl_key = b64decode("".join(ssl_key.split()), validate=True)
             ssl_cert = b64encode(ssl_cert + b"\n" + ssl_key).decode()
-        except binascii.Error:
+        except (binascii.Error, ValueError):
             raise SSLConfigurationError(
                 "Unable to decode `ssl_cert` or `ssl_key` - must be b64-encoded"
             )
@@ -792,11 +793,15 @@ class LandscapeServerCharm(CharmBase):
 
         if self.charm_config.license_file:
             self.unit.status = MaintenanceStatus("Writing Landscape license file")
-            write_license_file(
-                self.charm_config.license_file,
-                self._landscape_uid,
-                self.root_gid,
-            )
+            try:
+                write_license_file(
+                    self.charm_config.license_file,
+                    self._landscape_uid,
+                    self.root_gid,
+                )
+            except LicenseFileReadException as e:
+                self.unit.status = BlockedStatus(str(e))
+                return
             self.unit.status = WaitingStatus("Waiting on relations")
 
         db_kwargs = {}
@@ -1321,17 +1326,23 @@ class LandscapeServerCharm(CharmBase):
 
         self._configure_outbox_config()
 
+        # Record the install source before license validation so that a blocked
+        # license leaves the migration guard and config-changed recovery intact.
+        prepend_default_settings({"DEPLOYED_FROM": "charm"})
+        self._stored.install_source = self.charm_config.landscape_install_source
+
         license_file = self.charm_config.license_file
         if license_file:
             self.unit.status = MaintenanceStatus("Writing Landscape license file")
-            write_license_file(license_file, self._landscape_uid, self.root_gid)
+            try:
+                write_license_file(license_file, self._landscape_uid, self.root_gid)
+            except LicenseFileReadException as e:
+                self.unit.status = BlockedStatus(str(e))
+                return
             self.unit.status = WaitingStatus("Waiting on relations")
-
-        prepend_default_settings({"DEPLOYED_FROM": "charm"})
 
         self._configure_gpg()
 
-        self._stored.install_source = self.charm_config.landscape_install_source
         self._update_ready_status()
 
     @cached_property
