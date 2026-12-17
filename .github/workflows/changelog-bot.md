@@ -31,16 +31,24 @@ permissions:
 # framework and safe_outputs jobs use the self-hosted label. These cannot
 # live in a shared component.
 runs-on: [self-hosted, noble, amd64]
-runs-on-slim: self-hosted
+runs-on-slim: [self-hosted, noble, amd64]
 
 imports:
-  - canonical/landscape-internal-docs/.github/workflows/shared/changelog-bot-infra.md@d627562cfa37544175061045d201f4304154a62e
+  - canonical/landscape-internal-docs/.github/workflows/shared/changelog-bot-infra.md@a747d43b0c2023055043629154abe253e59026e9
 
 # The shared component carries the token wiring: the whole safe_outputs job is
 # bound to LANDSCAPE_CHANGELOG_TOKEN, because the default GITHUB_TOKEN cannot
-# write to canonical/landscape-documentation (github/gh-aw#77580). Only the
-# own-repo PR handler differs per repo and stays here.
+# write to canonical/landscape-documentation (github/gh-aw#77580). The
+# own-repo PR handler and Pi threat-detection engine stay here.
 safe-outputs:
+  threat-detection:
+    runs-on: [self-hosted, noble, amd64]
+    # Reuse the main agent's Pi/OpenRouter model and credentials for detection.
+    # github/gh-aw#86428 added explicit Pi detection with BYOK providers.
+    engine:
+      id: pi
+      model-provider: openai
+      model-catalog: false
   create-pull-request:
     title-prefix: "build: "
     labels: [changelog, automation]
@@ -66,8 +74,6 @@ safe-outputs:
     # path: that path produces commits GitHub does not mark verified for this
     # bot token, and pushSignedCommits then refuses to publish the branch.
     signed-commits: false
-  add-comment:
-    target: "*"
 ---
 
 # Weekly changelog update
