@@ -364,10 +364,10 @@ def _get_ssl_cert(ssl_cert, ssl_key):
 
     if ssl_cert != "DEFAULT":
         try:
-            ssl_cert = b64decode(ssl_cert)
-            ssl_key = b64decode(ssl_key)
+            ssl_cert = b64decode("".join(ssl_cert.split()), validate=True)
+            ssl_key = b64decode("".join(ssl_key.split()), validate=True)
             ssl_cert = b64encode(ssl_cert + b"\n" + ssl_key).decode()
-        except binascii.Error:
+        except (binascii.Error, ValueError):
             raise SSLConfigurationError(
                 "Unable to decode `ssl_cert` or `ssl_key` - must be b64-encoded"
             )

@@ -22,11 +22,14 @@ from settings_files import (
     merge_service_conf,
     prepend_default_settings,
     read_service_conf,
+    SSL_CERT_PATH,
+    SSLCertReadException,
     update_default_settings,
     update_service_conf,
     write_analytics_id_systemd_override,
     write_deployment_mode_systemd_override,
     write_license_file,
+    write_ssl_cert,
 )
 
 
@@ -459,6 +462,91 @@ class WriteLicenseFileTestCase(TestCase):
             1000,
             1000,
         )
+
+    def test_b64_error_garbage_characters(self):
+        """
+        Invalid characters that lenient decoding would silently drop raise a
+        LicenseFileReadException instead of writing a corrupt license.
+        """
+        outfile = CapturingBytesIO()
+
+        with patch("builtins.open") as open_mock:
+            open_mock.return_value = outfile
+            self.assertRaises(
+                LicenseFileReadException,
+                write_license_file,
+                "bGlj!!!ZW5zZQ==",
+                1000,
+                1000,
+            )
+
+        self.assertEqual(outfile.captured, b"")
+
+    def test_b64_error_non_ascii(self):
+        """Non-ASCII input raises ValueError, which must also be handled."""
+        self.assertRaises(
+            LicenseFileReadException,
+            write_license_file,
+            "bGljZW5zZQ==é",
+            1000,
+            1000,
+        )
+
+    def test_b64_multiline(self):
+        """Whitespace inside a b64-encoded license is ignored."""
+        outfile = CapturingBytesIO()
+        license_b64 = "bGlj\nZW5z\r\nZQ=="
+
+        with patch("builtins.open") as open_mock:
+            open_mock.return_value = outfile
+            with patch("settings_files.os"):
+                write_license_file(license_b64, 1000, 1000)
+
+        self.assertEqual(outfile.captured, b"license")
+
+
+class WriteSslCertTestCase(TestCase):
+    def test_b64_encoded(self):
+        """A valid b64-encoded certificate is decoded and written."""
+        outfile = CapturingBytesIO()
+
+        with patch("builtins.open") as open_mock:
+            open_mock.return_value = outfile
+            write_ssl_cert(b64encode(b"CERT").decode())
+
+        open_mock.assert_called_once_with(SSL_CERT_PATH, "wb")
+        self.assertEqual(outfile.captured, b"CERT")
+
+    def test_b64_error(self):
+        """Invalid b64 raises SSLCertReadException."""
+        self.assertRaises(SSLCertReadException, write_ssl_cert, "notvalidb64haha")
+
+    def test_b64_error_garbage_characters(self):
+        """
+        Invalid characters that lenient decoding would silently drop raise an
+        SSLCertReadException instead of writing a corrupt certificate.
+        """
+        outfile = CapturingBytesIO()
+
+        with patch("builtins.open") as open_mock:
+            open_mock.return_value = outfile
+            self.assertRaises(SSLCertReadException, write_ssl_cert, "Q0VS!!!VA==")
+
+        self.assertEqual(outfile.captured, b"")
+
+    def test_b64_error_non_ascii(self):
+        """Non-ASCII input raises ValueError, which must also be handled."""
+        self.assertRaises(SSLCertReadException, write_ssl_cert, "Q0VSVA==é")
+
+    def test_b64_multiline(self):
+        """Whitespace inside a b64-encoded certificate is ignored."""
+        outfile = CapturingBytesIO()
+
+        with patch("builtins.open") as open_mock:
+            open_mock.return_value = outfile
+            write_ssl_cert("Q0VS\nVA==")
+
+        self.assertEqual(outfile.captured, b"CERT")
 
 
 def test_read_service_conf_empty():

@@ -474,8 +474,8 @@ def write_license_file(license_file: str, uid: int, gid: int) -> None:
     else:
         # Assume b64-encoded
         try:
-            license_file_data = b64decode(license_file.encode())
-        except binascii.Error:
+            license_file_data = b64decode("".join(license_file.split()), validate=True)
+        except (binascii.Error, ValueError):
             raise LicenseFileReadException("Unable to read b64-encoded license file")
 
     license_path = get_landscape_host_path(LICENSE_FILE)
@@ -489,10 +489,11 @@ def write_license_file(license_file: str, uid: int, gid: int) -> None:
 def write_ssl_cert(ssl_cert: str) -> None:
     """Decodes and writes `ssl_cert` to `SSL_CERT_PATH`."""
     try:
-        with open(SSL_CERT_PATH, "wb") as ssl_cert_fp:
-            ssl_cert_fp.write(b64decode(ssl_cert.encode()))
-    except binascii.Error:
+        decoded = b64decode("".join(ssl_cert.split()), validate=True)
+    except (binascii.Error, ValueError):
         raise SSLCertReadException("Unable to decode b64-encoded SSL certificate")
+    with open(SSL_CERT_PATH, "wb") as ssl_cert_fp:
+        ssl_cert_fp.write(decoded)
 
 
 def update_db_conf(

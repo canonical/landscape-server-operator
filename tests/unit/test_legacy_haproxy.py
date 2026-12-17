@@ -137,6 +137,10 @@ class TestWebsiteRelationJoined:
             ("notb64encoded!", "notb64encoded!"),
             ("notb64encoded!", "dGhpc2lzYmFzZTY0ZW5jb2RlZA=="),
             ("dGhpc2lzYmFzZTY0ZW5jb2RlZA==", "notb64encoded!"),
+            # Invalid characters that lenient decoding would silently drop.
+            ("Y2Vy!!!dA==", "dGhpc2lzYmFzZTY0ZW5jb2RlZA=="),
+            # Non-ASCII input raises ValueError, which must also block the unit.
+            ("Y2VydA==é", "dGhpc2lzYmFzZTY0ZW5jb2RlZA=="),
         ],
     )
     def test_nondefault_ssl_cert_must_be_b64_encoded(self, ssl_cert, ssl_key):
@@ -158,6 +162,33 @@ class TestWebsiteRelationJoined:
         state_out = context.run(context.on.relation_joined(relation), state_in)
 
         assert isinstance(state_out.unit_status, BlockedStatus)
+
+    def test_multiline_b64_ssl_cert_is_decoded(self):
+        """Whitespace inside b64-encoded `ssl_cert`/`ssl_key` values is ignored."""
+
+        context = Context(LandscapeServerCharm)
+        relation = Relation("website")
+        cert_b64 = "dGhpcyBpcyBh\nIGNlcnQ="
+        key_b64 = "dGhpcyBpcyBhIGtleQ=="
+        state_in = State(
+            config={
+                "root_url": "http://fake-root.test",
+                "ssl_cert": cert_b64,
+                "ssl_key": key_b64,
+                "worker_counts": 1,
+            },
+            relations=[relation],
+        )
+        state_out = context.run(context.on.relation_joined(relation), state_in)
+
+        assert not isinstance(state_out.unit_status, BlockedStatus)
+        combined = b64encode(b"this is a cert\nthis is a key").decode()
+        services = yaml.safe_load(
+            state_out.get_relation(relation.id).local_unit_data["services"]
+        )
+        for service in services:
+            if service["service_name"] == "landscape-https":
+                assert service["crts"] == [combined]
 
     def test_sets_root_url(self, capture_service_conf):
         """
