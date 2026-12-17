@@ -1193,6 +1193,16 @@ oidc-issuer = https://overridden.example.com
 
         assert isinstance(state_out.unit_status, MaintenanceStatus)
 
+    def test_invalid_license_file_blocks(self, snap_fixture):
+        """An invalid b64 `license_file` blocks the unit instead of erroring the hook."""
+        ctx = Context(LandscapeServerCharm)
+        state = State(config={"license_file": "bGlj!!!ZW5zZQ=="})
+
+        state_out = ctx.run(ctx.on.config_changed(), state)
+
+        assert isinstance(state_out.unit_status, BlockedStatus)
+        assert "Unable to read b64-encoded license file" in state_out.unit_status.message
+
 
 class TestOnConfigChangedEnableUbuntuInstallerAttach:
     """
@@ -1985,6 +1995,30 @@ class TestCharm(unittest.TestCase):
         self.assertEqual(len(mock_write.mock_calls), 2)
         self.assertEqual(mock_write.mock_calls[0].args, (license_text, 1000, 1000))
         self.assertEqual(mock_write.mock_calls[1].args, (license_text, 1000, 1000))
+
+    def test_install_license_file_invalid_b64_blocks(self):
+        """An invalid b64 `license_file` blocks the unit instead of erroring the install hook."""
+        harness = Harness(LandscapeServerCharm)
+        harness.update_config({"license_file": "bGlj!!!ZW5zZQ=="})
+        relation_id = harness.add_relation("replicas", "landscape-server")
+        harness.update_relation_data(
+            relation_id, "landscape-server", {"leader-ip": "test"}
+        )
+
+        patches = patch.multiple(
+            "charm",
+            check_call=DEFAULT,
+            apt=DEFAULT,
+            prepend_default_settings=DEFAULT,
+            update_service_conf=DEFAULT,
+        )
+
+        with patches:
+            harness.begin_with_initial_hooks()
+
+        status = harness.charm.unit.status
+        self.assertIsInstance(status, BlockedStatus)
+        self.assertIn("Unable to read b64-encoded license file", status.message)
 
     def test_update_ready_status_not_running(self):
         self.harness.charm.unit.status = WaitingStatus()

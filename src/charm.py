@@ -121,6 +121,7 @@ from settings_files import (
     get_postgres_roles,
     grpc_server_tls_settings,
     HOSTAGENT_SERVER_SECTION,
+    LicenseFileReadException,
     merge_service_conf,
     prepend_default_settings,
     read_service_conf,
@@ -792,11 +793,15 @@ class LandscapeServerCharm(CharmBase):
 
         if self.charm_config.license_file:
             self.unit.status = MaintenanceStatus("Writing Landscape license file")
-            write_license_file(
-                self.charm_config.license_file,
-                self._landscape_uid,
-                self.root_gid,
-            )
+            try:
+                write_license_file(
+                    self.charm_config.license_file,
+                    self._landscape_uid,
+                    self.root_gid,
+                )
+            except LicenseFileReadException as e:
+                self.unit.status = BlockedStatus(str(e))
+                return
             self.unit.status = WaitingStatus("Waiting on relations")
 
         db_kwargs = {}
@@ -1324,7 +1329,11 @@ class LandscapeServerCharm(CharmBase):
         license_file = self.charm_config.license_file
         if license_file:
             self.unit.status = MaintenanceStatus("Writing Landscape license file")
-            write_license_file(license_file, self._landscape_uid, self.root_gid)
+            try:
+                write_license_file(license_file, self._landscape_uid, self.root_gid)
+            except LicenseFileReadException as e:
+                self.unit.status = BlockedStatus(str(e))
+                return
             self.unit.status = WaitingStatus("Waiting on relations")
 
         prepend_default_settings({"DEPLOYED_FROM": "charm"})
