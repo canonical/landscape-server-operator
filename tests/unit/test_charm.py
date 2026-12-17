@@ -1194,14 +1194,16 @@ oidc-issuer = https://overridden.example.com
         assert isinstance(state_out.unit_status, MaintenanceStatus)
 
     def test_invalid_license_file_blocks(self, snap_fixture):
-        """An invalid b64 `license_file` blocks the unit instead of erroring the hook."""
+        """An invalid b64 `license_file` blocks the unit, not errors the hook."""
         ctx = Context(LandscapeServerCharm)
         state = State(config={"license_file": "bGlj!!!ZW5zZQ=="})
 
         state_out = ctx.run(ctx.on.config_changed(), state)
 
         assert isinstance(state_out.unit_status, BlockedStatus)
-        assert "Unable to read b64-encoded license file" in state_out.unit_status.message
+        assert (
+            "Unable to read b64-encoded license file" in state_out.unit_status.message
+        )
 
 
 class TestOnConfigChangedEnableUbuntuInstallerAttach:
@@ -1997,7 +1999,7 @@ class TestCharm(unittest.TestCase):
         self.assertEqual(mock_write.mock_calls[1].args, (license_text, 1000, 1000))
 
     def test_install_license_file_invalid_b64_blocks(self):
-        """An invalid b64 `license_file` blocks the unit instead of erroring the install hook."""
+        """An invalid b64 `license_file` blocks the unit on install."""
         harness = Harness(LandscapeServerCharm)
         harness.update_config({"license_file": "bGlj!!!ZW5zZQ=="})
         relation_id = harness.add_relation("replicas", "landscape-server")
