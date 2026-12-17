@@ -66,8 +66,6 @@ safe-outputs:
     # path: that path produces commits GitHub does not mark verified for this
     # bot token, and pushSignedCommits then refuses to publish the branch.
     signed-commits: false
-  add-comment:
-    target: "*"
 ---
 
 # Weekly changelog update
