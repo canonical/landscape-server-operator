@@ -1,0 +1,110 @@
+# Copyright 2026 Canonical Ltd.
+# See LICENSE file for licensing details.
+#
+# Charm side of the snap-release-triggers-charm-release automation.
+#
+# Reacts to a new snap revision by opening a pull request that updates the
+# per-architecture snap revisions pinned in src/snap_revisions.json. Once the PR is
+# merged the standard edge release workflow will be kicked off.
+name: Release Charm
+
+on:
+  # Run on messages received from a snap info emitted after a release
+  repository_dispatch:
+    types: [snap-released]
+  # Allows a release to be cut or re-cut manually.
+  workflow_dispatch:
+    inputs:
+      amd64-revision:
+        description: amd64 snap revision to pin.
+        required: true
+      arm64-revision:
+        description: arm64 snap revision to pin.
+        required: true
+      snap-name:
+        description: name of the snap to pin
+        required: true
+
+concurrency:
+  group: release-charm-${{ github.event.client_payload.revisions.amd64 || inputs['amd64-revision'] }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update-snap-revisions:
+    name: Update pinned snap revisions
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Resolve revisions and target channel
+        id: resolve
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DISPATCH_AMD64: ${{ github.event.client_payload.revisions.amd64 }}
+          DISPATCH_ARM64: ${{ github.event.client_payload.revisions.arm64 }}
+          DISPATCH_SNAP_NAME: ${{ github.event.client_payload.snap}}
+          DISPATCH_CHANNEL: ${{ github.event.client_payload.channel }}
+          INPUT_AMD64: ${{ inputs['amd64-revision'] }}
+          INPUT_ARM64: ${{ inputs['arm64-revision'] }}
+          INPUT_SNAP_NAME: ${{ inputs['snap-name'] }}
+        run: |
+          set -euo pipefail
+          if [ "${EVENT_NAME}" = "repository_dispatch" ]; then
+            amd64="${DISPATCH_AMD64}"
+            arm64="${DISPATCH_ARM64}"
+            snap_name=${DISPATCH_SNAP_NAME}
+          else
+            amd64="${INPUT_AMD64}"
+            arm64="${INPUT_ARM64}"
+            snap_name="${INPUT_SNAP_NAME}"
+          fi
+
+          if [[ -n ${DISPATCH_CHANNEL} && latest/edge != "${DISPATCH_CHANNEL}" ]]; then
+            echo "::Error:: Invalid channel ${DISPATCH_CHANNEL}, expected 'latest/edge'"
+            echo "::Error:: This workflow opens a PR to main, which will release to latest/edge once merged."
+            exit 1
+          fi
+
+          {
+            echo "amd64=${amd64}"
+            echo "arm64=${arm64}"
+            echo "snap_name=${snap_name}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Update pinned snap revisions
+        env:
+          AMD64: ${{ steps.resolve.outputs.amd64 }}
+          ARM64: ${{ steps.resolve.outputs.arm64 }}
+        run: |
+          python3 .github/scripts/update_snap_revisions.py --amd64 "${AMD64}" --arm64 "${ARM64}"
+
+      - name: Create pull request
+        uses: peter-evans/create-pull-request@v8
+        with:
+          # A PAT (CHARM_PR_TOKEN) lets the resulting PR trigger lint/unit-test;
+          # the default GITHUB_TOKEN works but its PRs do not start other workflows.
+          token: ${{ secrets.LANDSCAPE_SERVER_OPERATOR_PR_PAT || secrets.GITHUB_TOKEN }}
+          base: main
+          branch: automation/snap-revisions-amd64-${{ steps.resolve.outputs.amd64 }}-arm64-${{ steps.resolve.outputs.arm64 }}
+          delete-branch: true
+          commit-message: "build: pin ${{ steps.resolve.outputs.snap_name }} snap revisions (amd64 ${{ steps.resolve.outputs.amd64 }}, arm64 ${{ steps.resolve.outputs.arm64 }})"
+          title: "build: ${{ steps.resolve.outputs.snap_name }} snap revisions (amd64 ${{ steps.resolve.outputs.amd64 }}, arm64 ${{ steps.resolve.outputs.arm64 }})"
+          body: |
+            Automated update of the pinned `${{ steps.resolve.outputs.snap_name }}` snap revisions.
+
+            | Architecture | Revision |
+            | --- | --- |
+            | amd64 | `${{ steps.resolve.outputs.amd64 }}` |
+            | arm64 | `${{ steps.resolve.outputs.arm64 }}` |
+
+            Target charm risk: `edge`
+
+            Triggered by `${{ github.event_name }}`. Currently merging is a manual step, but consider modifying create-pin-revisions-pr.yaml to enable automerge after a few runs.
+          labels: |
+            automated
+            snap-release
