@@ -1326,6 +1326,11 @@ class LandscapeServerCharm(CharmBase):
 
         self._configure_outbox_config()
 
+        # Record the install source before license validation so that a blocked
+        # license leaves the migration guard and config-changed recovery intact.
+        prepend_default_settings({"DEPLOYED_FROM": "charm"})
+        self._stored.install_source = self.charm_config.landscape_install_source
+
         license_file = self.charm_config.license_file
         if license_file:
             self.unit.status = MaintenanceStatus("Writing Landscape license file")
@@ -1336,11 +1341,8 @@ class LandscapeServerCharm(CharmBase):
                 return
             self.unit.status = WaitingStatus("Waiting on relations")
 
-        prepend_default_settings({"DEPLOYED_FROM": "charm"})
-
         self._configure_gpg()
 
-        self._stored.install_source = self.charm_config.landscape_install_source
         self._update_ready_status()
 
     @cached_property
