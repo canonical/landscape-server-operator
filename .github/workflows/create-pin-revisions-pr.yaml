@@ -80,8 +80,9 @@ jobs:
         env:
           AMD64: ${{ steps.resolve.outputs.amd64 }}
           ARM64: ${{ steps.resolve.outputs.arm64 }}
+          SNAP_NAME: ${{ steps.resolve.outputs.snap_name }}
         run: |
-          python3 .github/scripts/update_snap_revisions.py --amd64 "${AMD64}" --arm64 "${ARM64}"
+          python3 .github/scripts/update_snap_revisions.py --snap ${SNAP_NAME} --amd64 "${AMD64}" --arm64 "${ARM64}"
 
       - name: Create pull request
         uses: peter-evans/create-pull-request@v8

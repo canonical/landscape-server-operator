@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright 2026 Canonical Ltd.
 # See LICENSE file for licensing details.
-"""Update the pinned `landscape-debarchive` snap revisions in `src/snap_revisions.json`.
+"""Update the pinned snap revisions in `src/snap_revisions.json`.
 
 Used by the charm release automation: when a new snap revision is released to a
 channel, the per-architecture revisions pinned by the charm are rewritten so a
@@ -50,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--snap",
         default=DEFAULT_SNAP,
-        help="Snap name whose revisions are updated (defaults to landscape-debarchive).",
+        help="Snap name whose revisions are updated (defaults to landscape-server).",
     )
     parser.add_argument(
         "--file",
