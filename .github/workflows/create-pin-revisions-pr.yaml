@@ -70,6 +70,13 @@ jobs:
             exit 1
           fi
 
+          for value in "$amd64" "$arm64" "$snap_name"; do
+            if [[ "$value" == *$'\n'* || "$value" == *$'\r'* ]]; then
+              echo "::error::Input values must not contain newlines"
+              exit 1
+            fi
+          done
+
           {
             echo "amd64=${amd64}"
             echo "arm64=${arm64}"
