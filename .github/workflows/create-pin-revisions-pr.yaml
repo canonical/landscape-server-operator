@@ -115,6 +115,6 @@ jobs:
             Triggered by `${{ github.event_name }}`. Currently merging is a manual step, but consider modifying create-pin-revisions-pr.yaml to enable automerge after a few runs.
           # We need "not bug or enhancement" to pass check PR CI
           labels: |
-            "not bug or enhancement"
+            not bug or enhancement
             automated
             snap-release
