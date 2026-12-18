@@ -98,7 +98,7 @@ jobs:
           # the default GITHUB_TOKEN works but its PRs do not start other workflows.
           token: ${{ secrets.LANDSCAPE_SERVER_OPERATOR_PR_PAT || secrets.GITHUB_TOKEN }}
           base: main
-          branch: automation/snap-revisions-amd64-${{ steps.resolve.outputs.amd64 }}-arm64-${{ steps.resolve.outputs.arm64 }}
+          branch: automation/pin-snap-revisions-${{ steps.resolve.outputs.snap_name }}
           delete-branch: true
           commit-message: "build: pin ${{ steps.resolve.outputs.snap_name }} snap revisions (amd64 ${{ steps.resolve.outputs.amd64 }}, arm64 ${{ steps.resolve.outputs.arm64 }})"
           title: "build: ${{ steps.resolve.outputs.snap_name }} snap revisions (amd64 ${{ steps.resolve.outputs.amd64 }}, arm64 ${{ steps.resolve.outputs.arm64 }})"
@@ -113,6 +113,8 @@ jobs:
             Target charm risk: `edge`
 
             Triggered by `${{ github.event_name }}`. Currently merging is a manual step, but consider modifying create-pin-revisions-pr.yaml to enable automerge after a few runs.
+          # We need "not bug or enhancement" to pass check PR CI
           labels: |
+            not bug or enhancement
             automated
             snap-release
